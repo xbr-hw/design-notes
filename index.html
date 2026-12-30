@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GE 技术分析与设计方案资料库</title>
+  <style>
+    :root { --bg:#f5f7fa; --surface:#fff; --border:#dde3ea; --text:#1c2530; --muted:#5b6776; --primary:#1a56db; --soft:#eaf1ff; --success:#0e7a48; --warn:#a65c00; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.65; }
+    main { max-width:1080px; margin:0 auto; padding:40px 22px 64px; }
+    .hero { padding:28px 30px; border-radius:16px; color:#fff; background:linear-gradient(135deg,#0f294a,#16407a 60%,#1a56db); }
+    h1 { margin:0 0 8px; font-size:28px; }
+    .hero p { margin:0; max-width:820px; color:rgba(255,255,255,.9); }
+    .notice { margin:20px 0; padding:12px 15px; border:1px solid #bfdbfe; border-left:4px solid var(--primary); border-radius:8px; background:var(--soft); }
+    .grid { display:grid; gap:16px; }
+    .card { display:block; padding:20px 22px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:inherit; text-decoration:none; box-shadow:0 1px 3px rgba(16,24,40,.06); }
+    .card:hover { border-color:#93b4f5; transform:translateY(-1px); }
+    .meta { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:9px; }
+    .tag { padding:2px 8px; border-radius:999px; background:var(--soft); color:var(--primary); font-size:12px; font-weight:600; }
+    .tag.history { background:#fff4e5; color:var(--warn); }
+    .tag.reviewed { background:#e6f6ee; color:var(--success); }
+    h2 { margin:0 0 7px; font-size:18px; }
+    .card p { margin:5px 0; color:var(--muted); }
+    .baseline { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; }
+    footer { margin-top:24px; color:var(--muted); font-size:13px; text-align:center; }
+    @media (max-width:600px) { main { padding:20px 14px 40px; } .hero { padding:22px; } h1 { font-size:23px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <h1>GE 技术分析与设计方案资料库</h1>
+    <p>汇集 GE、AutoFuse、JIT 执行器与符号化 Guard 相关的技术分析、架构关系和演进方案。所有页面均为自包含 HTML，支持离线阅读。</p>
+  </header>
+  <div class="notice">公开审订版：已进行源码事实核验、内部信息脱敏和交互检查。历史实测与示例模型不代表当前环境实测结果，具体基线以各文档说明为准。</div>
+  <section class="grid" aria-label="文档列表">
+    <a class="card" href="guard/GE符号化Mod剥离与Guard字节码精确求值实施计划.html">
+      <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag">Guard 重构</span><span class="tag">三阶段方案</span></div>
+      <h2>GE 符号化 Mod 剥离与 Guard 字节码精确求值实施计划</h2>
+      <p>梳理 Mod 补丁剥离、Guard 精确求值和后续兼容治理，区分已实施内容与设计草案。</p>
+      <p class="baseline">基线：PR #7274 / 9b3adb64c + 7137268ac</p>
+    </a>
+    <a class="card" href="jit/GE_JIT执行器核心概念关系全景图.html">
+      <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag">交互全景图</span><span class="tag">资源模型</span></div>
+      <h2>GE JIT 执行器核心概念关系全景图</h2>
+      <p>通过交互图、线程流程和数量模拟，解释 Process、Session、JitExecutor、GEP、Guard、Graph 与 Model 的关系。</p>
+      <p class="baseline">源码基线：7137268ac</p>
+    </a>
+    <a class="card" href="analysis/GE_AutoFuse_JIT代码缺陷与演进问题剖析.html">
+      <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag history">历史分支快照</span><span class="tag">25 项分析</span></div>
+      <h2>GE AutoFuse / 符号化 JIT 代码缺陷、资源模型与性能问题剖析</h2>
+      <p>从历史分支视角分析 Guard、GEP 缓存、内存、并发与持久化问题，已统一状态口径并脱敏业务信息。</p>
+      <p class="baseline">历史基线：ec935d271（不代表当前 HEAD）</p>
+    </a>
+  </section>
+  <footer>最近审订：2026-12-30 · 后续资产按同一审订与发布流程维护</footer>
+</main>
+</body>
+</html>

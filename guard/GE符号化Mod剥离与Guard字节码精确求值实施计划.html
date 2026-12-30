@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GE 符号化 Mod 剥离与 Guard 字节码精确求值实施计划</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-alt: #f0f4f8;
+      --border: #dde3ea;
+      --text: #1c2530;
+      --muted: #5b6776;
+      --primary: #1a56db;
+      --primary-soft: #eaf1ff;
+      --success: #0e7a48;
+      --success-soft: #e6f6ee;
+      --warn: #a65c00;
+      --warn-soft: #fff4e5;
+      --danger: #b42318;
+      --danger-soft: #feeceb;
+      --code-bg: #141b24;
+      --code-fg: #e5ecf4;
+      --shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.65;
+      font-size: 14.5px;
+    }
+
+    .layout {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .toc {
+      position: sticky;
+      top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 14px;
+      box-shadow: var(--shadow);
+    }
+    .toc-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 10px;
+      padding-left: 8px;
+    }
+    .toc ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .toc li { margin: 2px 0; }
+    .toc a {
+      display: block;
+      padding: 5px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .toc a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .toc .toc-sub a {
+      padding-left: 20px;
+      font-size: 12.5px;
+    }
+    .toc-meta {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      padding-left: 8px;
+      line-height: 1.55;
+    }
+
+    main { min-width: 0; }
+
+    .hero {
+      background: linear-gradient(135deg, #0f294a 0%, #16407a 60%, #1a56db 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 28px 32px;
+      box-shadow: 0 10px 26px rgba(15, 41, 74, 0.18);
+      margin-bottom: 22px;
+    }
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .hero-badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #f3f7ff;
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 25px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    .hero p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.9);
+      max-width: 820px;
+      font-size: 14.5px;
+    }
+    .hero a { color: #ffffff; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .kpi.danger .kpi-value { color: var(--danger); }
+    .kpi.warn .kpi-value { color: var(--warn); }
+    .kpi.primary .kpi-value { color: var(--primary); }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 26px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+    section.card h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    section.card h3 {
+      margin: 20px 0 10px;
+      font-size: 15.5px;
+      color: #163050;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    section.card h4 {
+      margin: 14px 0 6px;
+      font-size: 13.5px;
+      color: #2d3e52;
+    }
+
+    .step-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      letter-spacing: 0.02em;
+    }
+    .step-pill.stage2 {
+      background: var(--success-soft);
+      color: var(--success);
+    }
+    .step-pill.future {
+      background: #eef1f5;
+      color: #4f5b6b;
+    }
+
+    p { margin: 8px 0; }
+    ul, ol { margin: 8px 0; padding-left: 20px; }
+    li { margin: 4px 0; }
+
+    .callout {
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      border-radius: 0 8px 8px 0;
+      padding: 12px 14px;
+      margin: 12px 0;
+      font-size: 13.5px;
+    }
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: var(--warn-soft);
+    }
+    .callout.danger {
+      border-left-color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .callout.success {
+      border-left-color: var(--success);
+      background: var(--success-soft);
+    }
+    .callout strong { color: #111827; }
+
+    .table-wrap { overflow-x: auto; margin: 12px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: #243242;
+      white-space: nowrap;
+    }
+    tr:hover td { background: #fafcff; }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tag-keep { background: var(--success-soft); color: var(--success); }
+    .tag-revert { background: var(--danger-soft); color: var(--danger); }
+    .tag-replace { background: var(--warn-soft); color: var(--warn); }
+
+    code {
+      font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 12.5px;
+      background: #eef2f6;
+      color: #163050;
+      padding: 1px 5px;
+      border-radius: 4px;
+      word-break: break-word;
+    }
+    .code-wrap {
+      position: relative;
+      margin: 12px 0;
+    }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      padding: 14px 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      border: 1px solid #243040;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      font-size: inherit;
+      word-break: normal;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #dce6f2;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .flow-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fafbfd;
+      padding: 12px;
+    }
+    .flow-box .flow-idx {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .flow-box .flow-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      margin-bottom: 6px;
+    }
+    .flow-box p {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+      line-height: 1.48;
+    }
+    .flow-box.issue {
+      border-color: #f3c1bd;
+      background: #fff9f8;
+    }
+    .flow-box.issue .flow-idx { color: var(--danger); }
+
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 14px 0 6px;
+    }
+    .rm-item {
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 13px 14px;
+      background: #fff;
+    }
+    .rm-item.stage2 { border-top-color: #0e7a48; }
+    .rm-item.stage3 { border-top-color: #6b7788; background: #fafbfc; }
+    .rm-head {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .rm-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .rm-desc {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 26px;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .toc { position: static; }
+      .kpi-grid, .flow, .roadmap { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; }
+      .layout { display: block; max-width: none; padding: 0; }
+      .toc, .copy-btn { display: none; }
+      section.card, .hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <nav class="toc" aria-label="目录">
+      <div class="toc-title">文档目录</div>
+      <ul>
+        <li><a href="#overview">1. 背景与历史脱敏实测</a></li>
+        <li class="toc-sub"><a href="#pr-matrix">相关 PR 去留矩阵</a></li>
+        <li class="toc-sub"><a href="#remote-evidence">远程 aarch64 脱敏实测</a></li>
+        <li><a href="#architecture">2. 机制现状与职责分工</a></li>
+        <li class="toc-sub"><a href="#current-flow">当前四层链路与根因</a></li>
+        <li class="toc-sub"><a href="#division">SymEngine 与 GE 职责</a></li>
+        <li><a href="#roadmap">3. 三阶段实施计划</a></li>
+        <li class="toc-sub"><a href="#stage1">阶段 1：已实施初版与待补边界</a></li>
+        <li class="toc-sub"><a href="#stage2">阶段 2（设计草案）：消除 guard_check.so</a></li>
+        <li class="toc-sub"><a href="#stage3">阶段 3（可选）：删 Mod 补丁</a></li>
+      </ul>
+      <div class="toc-meta">
+        <div><strong>更新日期</strong>：2026-12-30</div>
+        <div><strong>GE 基线</strong>：<a href="https://gitcode.com/cann/ge/pull/7274">PR #7274</a></div>
+        <div><strong>基线提交</strong>：<code>9b3adb64c</code> + <code>7137268ac</code></div>
+        <div><strong>SymEngine 基线</strong>：<code>v0.12.0</code></div>
+        <div><strong>目标仓</strong>：<code>cann/ge</code></div>
+        <div><strong>核心产物</strong>：<code>_guard_check_program</code></div>
+      </div>
+    </nav>
+
+    <main>
+      <header class="hero">
+        <div class="hero-badges">
+          <span class="hero-badge">GE 符号化推导 / Guard 重构</span>
+          <span class="hero-badge">阶段 2 设计草案：扁平字节码 + 内置精确解释器</span>
+          <span class="hero-badge">阶段 2 目标：消除 guard_check.so</span>
+        </div>
+        <h1>GE 符号化 <code>Mod</code> 剥离与 Guard 字节码精确求值实施计划</h1>
+        <p>
+          基于 <a href="https://gitcode.com/cann/ge/pull/6280">PR #6280</a> /
+          <a href="https://gitcode.com/cann/ge/pull/6673">#6673</a> /
+          <a href="https://gitcode.com/cann/ge/pull/6770">#6770</a> /
+          <a href="https://gitcode.com/cann/ge/pull/6839">#6839</a> 的检视、
+          <a href="https://gitcode.com/cann/ge/pull/7274">PR #7274</a> 的两个基线提交及远程 aarch64 历史脱敏实测，本文保持三阶段方向：
+          阶段 1 已实施 <code>FunctionWrapper</code> 初版及边界补丁，但仍需补齐整数域约束；阶段 2 以「编译期扁平字节码 +
+          运行期内置精确解释器」作为替换 <code>guard_check.so</code> 的设计草案；阶段 3 仅在跨仓引用、序列化与旧产物兼容检查通过后，
+          才考虑随 SymEngine 升级删除第三方 <code>Mod</code> 补丁。
+        </p>
+      </header>
+
+      <div class="kpi-grid">
+        <div class="kpi danger">
+          <div class="kpi-label"><code>Floor((1/d)*d) != 1</code>（d∈[2,10000]）</div>
+          <div class="kpi-value">1203 / 1387</div>
+          <div class="kpi-sub">历史脱敏实测：远程 aarch64 首个失败 d=43；x86_64 首个 d=41</div>
+        </div>
+        <div class="kpi warn">
+          <div class="kpi-label">单次 <code>GuardCheckCompile</code>（g++ -O2）</div>
+          <div class="kpi-value">~850 ms</div>
+          <div class="kpi-sub">历史脱敏实测 850,852 μs（每个 EP 编译），非新方案性能数据</div>
+        </div>
+        <div class="kpi primary">
+          <div class="kpi-label"><code>symengine_add_mod.patch</code> 规模</div>
+          <div class="kpi-value">1,954 行</div>
+          <div class="kpi-sub">72 KB / 26 个文件，位于 <code>cann/cmake</code></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">GE 直接引用 <code>SymEngine::Mod</code></div>
+          <div class="kpi-value">0 处</div>
+          <div class="kpi-sub"><a href="https://gitcode.com/cann/ge/pull/7274">PR #7274</a> 初版后的 GE 单仓结果；不代表跨仓或旧产物无使用</div>
+        </div>
+      </div>
+
+      <!-- Section 1 -->
+      <section class="card" id="overview">
+        <h2>1. 背景与历史脱敏实测问题</h2>
+        <p>
+          <a href="https://gitcode.com/cann/ge/pull/6280">PR #6280</a>、
+          <a href="https://gitcode.com/cann/ge/pull/6673">#6673</a>、
+          <a href="https://gitcode.com/cann/ge/pull/6770">#6770</a>、
+          <a href="https://gitcode.com/cann/ge/pull/6839">#6839</a> 与远程 aarch64 脱敏用例 A/B 共同暴露了两类根因：
+          一是编译期 SymEngine 在精确有理数域 ℚ 求值，运行期生成的 C++ Guard 在 <code>__int128</code> 截断整除与 <code>double/long double</code> 浮点近似域求值；
+          二是 <code>cann/cmake</code> 中的 <code>symengine_add_mod.patch</code> 对 <code>Mod</code> 的化简存在缺陷，引发了绕路规避。
+          当前文档以 <a href="https://gitcode.com/cann/ge/pull/7274">PR #7274</a> 的 <code>9b3adb64c</code> 与 <code>7137268ac</code> 为 GE 基线。
+        </p>
+
+        <h3 id="pr-matrix">1.1 相关 PR 性质与去留矩阵</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:86px;">PR</th>
+                <th style="width:230px;">改动位置</th>
+                <th>修改内容与现存问题</th>
+                <th style="width:106px;">处置结论</th>
+                <th style="width:160px;">对应阶段</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong><a href="https://gitcode.com/cann/ge/pull/6280">#6280</a></strong></td>
+                <td><code>graph_metadef/graph/expression/expression_impl.cc</code></td>
+                <td>删除 48 行手工拆解 <code>Mul</code> 的代码，改为调用 <code>SymEngine::div</code>，修复归一化变号问题。</td>
+                <td><span class="tag tag-keep">保留</span></td>
+                <td>长期保留</td>
+              </tr>
+              <tr>
+                <td><strong><a href="https://gitcode.com/cann/ge/pull/6673">#6673</a></strong></td>
+                <td><code>conv2d.cc</code>、<code>symbolic_infer_util.cc</code></td>
+                <td>为规避 <code>symengine_add_mod.patch</code> 的 <code>Mod</code> 序列化不稳定，将整除 Guard 改写为 <code>b * Floor(a / b) == a</code>，把纯整数整除引入有理数 + <code>Floor</code> 浮点求值路径。</td>
+                <td><span class="tag tag-revert">已回退</span></td>
+                <td>阶段 1 初版</td>
+              </tr>
+              <tr>
+                <td><strong><a href="https://gitcode.com/cann/ge/pull/6839">#6839</a></strong></td>
+                <td><code>guard_codegen.cc</code></td>
+                <td>将 <code>Rational/Floor/Ceiling</code> 宏从 <code>double</code> 改成 <code>long double</code>（针对 d=1433），二进制浮点在 <code>d∈[2,10000]</code> 仍有约 12%~14% 分母导致 <code>Floor((1/d)*d)</code> 掉 1。</td>
+                <td><span class="tag tag-revert">拟删除</span></td>
+                <td>阶段 2 草案</td>
+              </tr>
+              <tr>
+                <td><strong><a href="https://gitcode.com/cann/ge/pull/6770">#6770</a></strong></td>
+                <td><code>guard_codegen.cc</code></td>
+                <td>将输入符号变量强转 <code>__int128</code> 修复 <code>INT64_MAX</code> 哨兵溢出；纯字面量运算仍存在 64 位溢出，且保留了 <code>ToDouble</code> 截断与 <code>1e-6</code> 浮点容差（大整数差 1 会误判相等）。</td>
+                <td><span class="tag tag-replace">拟吸收清理</span></td>
+                <td>阶段 2 草案</td>
+              </tr>
+              <tr>
+                <td><strong><a href="https://gitcode.com/cann/ge/pull/7274">#7274</a></strong></td>
+                <td><code>expression.cc</code>、<code>expression_impl.cc</code> 及符号化 Guard 相关文件</td>
+                <td><code>9b3adb64c</code> 实施 <code>FunctionWrapper</code> 初版并恢复整数 <code>Mod</code> Guard；<code>7137268ac</code> 加固指定异常边界与 <code>Rational</code> 临时对象生命周期。整数域约束仍待补。</td>
+                <td><span class="tag tag-replace">已实施/待补</span></td>
+                <td>当前基线 / 阶段 1</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="remote-evidence">1.2 远程 aarch64 脱敏用例历史实测</h3>
+        <p>
+          执行环境仅保留为<strong>远程 aarch64 环境</strong>；主机、设备标识、个人目录、内部用例全名及日志行号均已脱敏。
+          以下数值与日志结论属于<strong>历史脱敏实测</strong>，不虚构或附加无法公开核验的证据链接；复现表达式与通用输入保留。
+          两个用例均在加载模型前出现 <code>Guard self-check failed</code>：
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>脱敏用例</th>
+                <th>历史脱敏日志中的 GuardMiss 表达式</th>
+                <th>合法输入与求值偏差</th>
+                <th>触发链路</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>脱敏用例 A</code></td>
+                <td>
+                  <code>ExpectEq(((Rational(1 , 7) * s8 * s9 / (s10)) + (s0 * s1 / (s10)) + (s2 * s3 / (s10)) + (s4 * s5 / (s10)) + (s6 * s7 / (s10))), 1024)</code>
+                  <br/><span style="color:var(--muted);font-size:12px;">同一历史脱敏日志另生成 <code>7 * Floor((Rational(1,7)*s8*s9 + ...)/s10) * s10</code> 整除 Guard</span>
+                </td>
+                <td><code>s0=s2=s4=s6=1024, s1=s3=s5=s7=1, s8=512, s9=14, s10=5</code><br/>理论 K = <code>1024</code>；实际求值 <code>204.8L + 4 × 204 = 1020.8 != 1024</code></td>
+                <td rowspan="2">
+                  <code>Simplify()</code> 调用 <code>SymEngine::expand()</code> 拆散分子 →
+                  <code>CanonicalizeBoolExpr()</code> 仅通分纯整数分母，跳过符号分母（<code>s4</code> / <code>s10</code>） →
+                  <code>DefaultMulPrinter</code> 将负指数幂打印为 C++ <code>/</code> →
+                  运行期 <code>__int128</code> 执行截断整除，有理项提升为 <code>long double</code>
+                </td>
+              </tr>
+              <tr>
+                <td><code>脱敏用例 B</code></td>
+                <td><code>ExpectEq(((s1 * s2 / (s4)) + (s2 * s3 / (s4))), 3)</code></td>
+                <td><code>s0=s2=3, s1=s3=1, s4=2</code><br/>理论 K = <code>(1+1)*3/2 = 3</code>；实际求值 <code>(1*3/2) + (3*1/2) = 1 + 1 = 2 != 3</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout danger">
+          <strong><code>long double</code> 失效的历史脱敏实测（范围 <code>d ∈ [2, 10000]</code>，检查 <code>std::floor((1.0L / d) * d) != 1</code>）：</strong>
+          本机 <strong>x86_64</strong>（80-bit <code>long double</code>）：<code>double</code> 失败 <strong>1178</strong> 个，<code>long double</code> 失败 <strong>1387</strong> 个（首个失败 <strong><code>d = 41</code></strong>）；
+          远程 <strong>aarch64</strong>（128-bit <code>long double</code>）：<code>double</code> 失败 <strong>1178</strong> 个，<code>long double</code> 失败 <strong>1203</strong> 个（首个失败 <strong><code>d = 43</code></strong>）。
+        </div>
+      </section>
+
+      <!-- Section 2 -->
+      <section class="card" id="architecture">
+        <h2>2. GE 符号化机制现状与职责分工</h2>
+        <div class="callout">
+          <strong>SymEngine 版本口径：</strong>除阶段 3 的拟升级目标外，本文所有 SymEngine 类型、API、补丁与代码位置引用均指当前 GE 基线通过
+          <code>scripts/download_third_party_source.sh:24</code> 获取的 <code>SymEngine v0.12.0</code>。
+          <code>v0.14.0</code> 仅为阶段 3 的拟升级目标，不表示已经采用或验证该版本。
+        </div>
+
+        <h3 id="current-flow">2.1 当前四层链路与四大根因</h3>
+        <div class="flow">
+          <div class="flow-box">
+            <div class="flow-idx">Layer 1 · 输入符号化</div>
+            <div class="flow-title">SymbolicShapeSymbolizer</div>
+            <p>为 Data 动态维与 Host 值生成 <code>s0, s1...</code>，记录 hint（<code>symbol_to_value_</code>）和 C++ 取值 lambda（<code>symbol_to_source_</code>）。</p>
+          </div>
+          <div class="flow-box issue">
+            <div class="flow-idx">Layer 2 · 推导与化简</div>
+            <div class="flow-title">SymbolicShapeInference</div>
+            <p><code>EvaluateExpr</code> 通过 SymEngine <code>subs</code> 精确求值；<code>Simplify()</code> 无条件调用 <code>expand()</code>，<code>CanonicalizeBoolExpr()</code> 仅通分纯整数分母。</p>
+          </div>
+          <div class="flow-box issue">
+            <div class="flow-idx">Layer 3 · 打印与解析</div>
+            <div class="flow-title">ExprPrintManager / Parser</div>
+            <p>同一套 <code>Str(kStrCpp)</code> 同时服务于日志、MergeKey、序列化与 C++ 源码拼接，将 <code>Pow(d,-1)</code> 打印为 C++ <code>/</code>。</p>
+          </div>
+          <div class="flow-box issue">
+            <div class="flow-idx">Layer 4 · Guard 编译执行</div>
+            <div class="flow-title">GuardCodegen + .so</div>
+            <p>拼入 C++ 宏模板并调用 <code>g++ -O2</code> 编译为 <code>guard_check.so</code>（历史脱敏实测 <code>850,852 μs</code>），运行期经 <code>memfd_create + dlopen</code> 执行混合整除/浮点运算。</p>
+          </div>
+        </div>
+
+        <p><strong>具体根因：</strong></p>
+        <ol>
+          <li><strong>求值域分裂</strong>：编译期 SymEngine 在精确有理数域 ℚ 求值，运行期 C++ Guard 在 <code>__int128</code> 截断整除、<code>double/long double</code> 与 <code>1e-6</code> 容差域求值。</li>
+          <li><strong>第三方补丁缺陷</strong>：<code>cann/cmake</code> 的 <code>third_party/patch/symengine_add_mod.patch</code>（1954 行，适配 SymEngine v0.12.0）在 <code>simplify.cpp:54-70</code> 的 <code>bvisit(const Mod &amp;)</code> 中将 <code>Mul::get_dict()</code> 的 <code>term.second</code>（指数）当成因子执行取模，且丢弃递归 <code>apply()</code> 的返回值。</li>
+          <li><strong>打印与执行载体耦合</strong>：<code>Expression::Str(kStrCpp)</code> 直接作为 C++ 源码喂给 <code>g++</code>，编译期开销大、平台绑定，缺少类型感知的 AST 降级层。</li>
+          <li><strong>通分逻辑不完整</strong>：<code>CanonicalizeBoolExpr()</code>（<code>expression_impl.cc</code>）仅处理 <code>is_a&lt;Integer&gt;(*denom)</code>，符号分母场景直接跳过通分。</li>
+        </ol>
+
+        <h3 id="division">2.2 重构后的职责分工</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>职责模块</th>
+                <th>SymEngine 负责</th>
+                <th>GE 负责</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>表达式表示与扩展</td>
+                <td>DAG、哈希、等价比较、<code>free_symbols</code>、<code>subs</code> / <code>xreplace</code>、扩展基类 <code>FunctionWrapper</code></td>
+                <td>通过 <code>GeModFunction : public FunctionWrapper</code> 承载 <code>Mod</code>，保持开源库零内核入侵</td>
+              </tr>
+              <tr>
+                <td>代数化简与通分</td>
+                <td><code>as_numer_denom(lhs - rhs)</code> 通用通分（含符号分母）、按需 <code>expand()</code></td>
+                <td>在 Guard 编译期降级层统一通分去分母，将关系式化为整系数分子/分母形式</td>
+              </tr>
+              <tr>
+                <td>编译期字节码降级</td>
+                <td>提供标准 <code>BaseVisitor</code> 遍历接口</td>
+                <td><code>Str()</code> 专注打印/序列化；基于 <code>BaseVisitor</code> 将 Guard AST 后序遍历编译为扁平字节码 <code>_guard_check_program</code></td>
+              </tr>
+              <tr>
+                <td>运行期 Guard 求值</td>
+                <td>仅在编译期使用，零运行期依赖</td>
+                <td>在 <code>base/common/</code> 内置零第三方依赖的精确解释器 <code>EvalGuardProgram</code>（不链接 <code>libsymengine.a</code>），平台无关执行</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Section 3 -->
+      <section class="card" id="roadmap">
+        <h2>3. 三阶段实施计划</h2>
+        <div class="roadmap">
+          <div class="rm-item">
+            <div class="rm-head">阶段 1 · 已实施初版及边界补丁</div>
+            <div class="rm-title">剥离 <code>SymEngine::Mod</code> + 回退 <a href="https://gitcode.com/cann/ge/pull/6673">#6673</a></div>
+            <p class="rm-desc"><code>9b3adb64c</code> / <code>7137268ac</code> 已纳入当前基线；<code>Mod(a,1)</code> 与 <code>(k*x)</code> 系数约简仍有整数域约束等待补。</p>
+          </div>
+          <div class="rm-item stage2">
+            <div class="rm-head">阶段 2 · 设计草案（未完整实现）</div>
+            <div class="rm-title">目标：消除 <code>guard_check.so</code></div>
+            <p class="rm-desc">拟采用扁平字节码 + 内置精确解释器，清理 <a href="https://gitcode.com/cann/ge/pull/6839">#6839</a> / <a href="https://gitcode.com/cann/ge/pull/6770">#6770</a>，目标是消除历史脱敏实测约 850 ms 的编译开销并修通脱敏用例 A/B。</p>
+          </div>
+          <div class="rm-item stage3">
+            <div class="rm-head">阶段 3 · 可选（远期跨仓）</div>
+            <div class="rm-title">升级 SymEngine 时评估删补丁</div>
+            <p class="rm-desc">拟升级 <code>v0.14.0</code> 时，先完成跨仓引用、序列化与旧产物兼容检查，再决定是否删除 <code>symengine_add_mod.patch</code>。</p>
+          </div>
+        </div>
+
+        <!-- Stage 1 -->
+        <h3 id="stage1"><span class="step-pill">阶段 1 · 已实施初版及边界补丁</span> 剥离 <code>SymEngine::Mod</code> 依赖并回退 <a href="https://gitcode.com/cann/ge/pull/6673">PR #6673</a></h3>
+        <div class="callout warn">
+          <strong>当前状态（2026-12-30）：已实施初版及边界补丁，仍有整数域约束等待补。</strong>
+          本节以 <a href="https://gitcode.com/cann/ge/pull/7274">PR #7274</a> 的 <code>9b3adb64c</code> 与 <code>7137268ac</code> 为准；
+          下文“待补”内容不是已完成代码。现有修改不代表所有异常类型或所有异常入口均已加固，也不代表阶段 2（P2）已经实现或修通。
+        </div>
+
+        <h4>1) 已实施的初版与边界补丁</h4>
+        <ul>
+          <li><strong><code>9b3adb64c</code>（初版）：</strong>在 <code>graph_metadef/graph/expression/expression_impl.cc</code> 中以 SymEngine v0.12.0 原生
+            <code>FunctionWrapper</code> 实现 <code>GeModFunction</code>，保留替换后的常量折叠，并将 <code>GetOpType()</code> 与 <code>Mod()</code> 切换到该实现；
+            同时恢复 Conv2D / Reshape 的整数 <code>Mod</code> Guard。初版后的 GE 单仓直接 <code>SymEngine::Mod</code> 符号引用为零。</li>
+          <li><strong><code>7137268ac</code>（指定异常入口加固）：</strong><code>ExpressionImpl::Deserialize</code> 在解析、重序列化与语义比较的对应边界捕获
+            <code>SymEngine::SymEngineException</code> 并返回 <code>nullptr</code>；模板化 <code>Expression::ComputeHint</code> 在求值与读取常量的对应边界捕获同类异常并返回 <code>false</code>。
+            这两项仅覆盖上述入口，不外推为全部异常路径已处理。</li>
+          <li><strong><code>7137268ac</code>（Rational 生命周期修复）：</strong><code>CreateGeMod</code> 中 <code>rat.get_num()</code> / <code>rat.get_den()</code> 返回的临时 RCP
+            不再通过引用间接绑定其内部整数对象，而是将 <code>num</code> / <code>den</code> 改为 <code>SymEngine::integer_class</code> 值拷贝，避免悬空引用。</li>
+        </ul>
+
+        <h4>2) 待补整数域约束（伪代码，不是已完成实现）</h4>
+        <p>
+          <code>Mod(a, 1) = 0</code> 仅对整数 <code>a</code> 成立；<code>(k*x) mod m</code> 的系数约简仅可在 <code>k</code>、<code>m</code> 为整数且剩余因子
+          <code>x</code> 已被证明为整数表达式时进行。定义域未知必须保留 <code>GeModFunction</code>，不能按整数规则提前折叠。
+        </p>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">复制</button>
+          <pre><code>// 边界补丁伪代码；辅助函数表达所需语义，并非现有 SymEngine API。
+SymEngineExprPtr CreateGeMod(const SymEngineExprPtr &amp;a, const SymEngineExprPtr &amp;b) {
+  // 省略：既有除零检查、整数/有理数常量折叠。
+  if (SymEngine::is_number_and_zero(*a)) {
+    return SymEngine::zero;
+  }
+  if (IsIntegerOne(b) &amp;&amp; IsKnownIntegerExpr(a)) {
+    return SymEngine::zero;
+  }
+
+  integer_class k;
+  SymEngineExprPtr x;
+  // SplitIntegerCoefficient 仅在能分离整数 k 与剩余因子 x 时成功。
+  if (SplitIntegerCoefficient(a, k, x) &amp;&amp; IsIntegerValue(b) &amp;&amp; IsKnownIntegerExpr(x)) {
+    if (k % IntegerValue(b) == 0) {
+      return SymEngine::zero;
+    }
+  }
+  return SymEngine::make_rcp&lt;const GeModFunction&gt;(a, b);
+}</code></pre>
+        </div>
+        <div class="callout danger">
+          <strong>必须保留的分式反例：</strong><code>Mod(Rational(1,2), 1) = Rational(1,2)</code>，不能化简为 <code>0</code>；
+          若 <code>x = Rational(1,4)</code>，则 <code>Mod(2*x, 2) = Mod(Rational(1,2), 2) = Rational(1,2)</code>，同样不能因系数 <code>2 % 2 == 0</code> 而化简为 <code>0</code>。
+          对系数约简而言，仅知道 <code>k*x</code> 最终是整数仍不够，必须证明剩余因子 <code>x</code> 属于整数域。
+        </div>
+
+        <h4>3) 阶段 1 初版已回退 <a href="https://gitcode.com/cann/ge/pull/6673">PR #6673</a>（2 个生产文件）</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>已实施修改</th>
+                <th>说明与保护</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>compiler/graph/optimize/symbolic/infer_symbolic_shape/infer/conv2d.cc</code></td>
+                <td>恢复为 <code>ASSERT_SYMBOL_EQ(sym::Mod(out_channel, groups), kSymbolZero)</code> 及两处 <code>EXPECT_SYMBOL_EQ(sym::Mod(x_shapes.ic, w_shapes.ic), kSymbolZero)</code>。</td>
+                <td>通道数与分组数为整数表达式，直接走整数取余 <code>%</code>。</td>
+              </tr>
+              <tr>
+                <td><code>compiler/graph/optimize/symbolic/infer_symbolic_shape/symbolic_infer_util.cc</code></td>
+                <td>Reshape <code>-1</code> 恢复为 <code>Mod</code> 整除 Guard。</td>
+                <td>先对 <code>dynamic_dim = input_size / output_size</code> 调用 <code>AsNumerDenom(numer, denom)</code>，再登记 <code>ASSERT_SYMBOL_EQ(sym::Mod(numer, denom), kSymbolZero)</code>，确保传入 <code>Mod</code> 的分子与分母为整数表达式。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>4) 测试更新与验收标准（含待补整数域约束）</h4>
+        <ul>
+          <li><code>tests/graph_metadef/ut/expression/testcase/expression_unittest.cc</code>：已有初版回归覆盖 <code>Simplify()</code>、<code>Serialize()/Deserialize()</code>、<code>Subs()</code> 等路径；
+            待补用例必须区分正负例：仅当 <code>a</code> 与剩余因子 <code>x</code> 可证明为整数时，才接受 <code>Mod(a, 1) == 0</code> 与 <code>Mod(6*x, 3) == 0</code>。</li>
+          <li>新增分式反例验收：<code>Mod(Rational(1,2), 1)</code> 不得折叠为 <code>0</code>；对定义域未知或可为有理数的 <code>x</code>，<code>Mod(2*x, 2)</code> 不得提前折叠为 <code>0</code>，代入 <code>x=Rational(1,4)</code> 后应得到 <code>Rational(1,2)</code>。</li>
+          <li>针对 <code>7137268ac</code> 的验收仅覆盖指定边界：<code>Deserialize</code> 遇到受测 SymEngine 异常返回 <code>nullptr</code>、<code>ComputeHint</code> 返回 <code>false</code>，以及 Rational 常量折叠无悬空引用；不得据此宣称全部异常入口已覆盖。</li>
+          <li>同步维护 <a href="https://gitcode.com/cann/ge/pull/6673">PR #6673</a> 改动过的 <code>symbolic_shape_infer_func_unittest.cc</code> 与 <code>test_symbolic_shape_inference.cc</code> 中的 Guard 期望串。</li>
+          <li>相关本地测试目标 <code>ut_expression</code>、<code>ut_libge_symbol_infer_utest</code>、<code>autofuse_test</code>（Conv2D / Reshape 相关 ST）应通过；待补约束的新增用例需先确认在未补生产代码时失败。</li>
+          <li>符号检查：<code>nm -C libaihac_symbolizer.so | grep 'SymEngine::Mod'</code> 输出为空；该结果仅限 GE 单仓，不能替代阶段 3 的跨仓检查。</li>
+        </ul>
+
+        <!-- Stage 2 -->
+        <h3 id="stage2"><span class="step-pill stage2">阶段 2 · 设计草案（未完整实现）</span> 消除 <code>guard_check.so</code>：扁平字节码 + 运行期内置精确解释器</h3>
+        <div class="callout warn">
+          <strong>成熟度声明：</strong>本阶段仅为设计草案与伪代码，尚未形成完整实现，也不表示 P2 已修复。
+          辅助类型、函数签名和指令编码需在开发时按实际接口落地；下列性能数字均为目标而非新方案实测。
+        </div>
+        <p>
+          设计目标是用编译期产出的扁平字节码数据（图属性 <code>_guard_check_program</code>）与运行期内置解释器 <code>EvalGuardProgram</code>
+          替代 <code>guard_check.so</code>，清理 <a href="https://gitcode.com/cann/ge/pull/6839">PR #6839</a> 与
+          <a href="https://gitcode.com/cann/ge/pull/6770">PR #6770</a> 的宏补丁，消除历史脱敏实测单次约 850 ms 的 <code>g++</code> 编译耗时、
+          交叉编译依赖与 <code>memfd_create + dlopen</code> 开销，并以脱敏用例 A/B 作为功能验收原型。
+        </p>
+
+        <h4>1) 编译期 AST 降级与字节码生成（草案）</h4>
+        <ul>
+          <li><strong>关系式统一通分去分母（<code>Eq/Ne/Lt/Le</code>）：</strong>仅对草案支持的整数/有理数子集调用
+            <code>SymEngine::as_numer_denom(lhs - rhs)</code> 获取整系数分子与分母 <code>(N, D)</code>（覆盖符号分母 <code>s4</code>、<code>7*s10</code>）。
+            所有关系式都必须显式保留定义域条件 <code>D != 0</code>：
+            <ul>
+              <li><code>Eq(lhs, rhs)</code> ⟺ <code>(D != 0) &amp;&amp; (N == 0)</code></li>
+              <li><code>Ne(lhs, rhs)</code> ⟺ <code>(D != 0) &amp;&amp; (N != 0)</code></li>
+              <li><code>Lt(lhs, rhs)</code> ⟺ <code>(D != 0) &amp;&amp; ((N &lt; 0 &amp;&amp; D &gt; 0) || (N &gt; 0 &amp;&amp; D &lt; 0))</code></li>
+              <li><code>Le(lhs, rhs)</code> ⟺ <code>(D != 0) &amp;&amp; ((N &lt;= 0 &amp;&amp; D &gt; 0) || (N &gt;= 0 &amp;&amp; D &lt; 0))</code></li>
+            </ul>
+            脱敏用例 A/B 的展开分式据此化简为整系数多项式及分母非零条件，消除浮点近似。
+          </li>
+          <li><strong><code>Floor</code> / <code>Ceiling</code> 降级：</strong>对内部表达式 <code>expr</code> 调用 <code>as_numer_denom(expr)</code> 拆出 <code>(N, D)</code>，
+            在支持的整数/有理数子集内发射 <code>kFloorDiv</code> / <code>kCeilDiv</code>；解释器必须检查 <code>D == 0</code> 并失败关闭，不能依赖 C++ 除零行为。</li>
+          <li><strong>后序遍历发射字节码：</strong>基于 <code>SymEngine::BaseVisitor</code> 将 Guard AST 后序遍历为扁平 <code>GuardInstr[]</code>，
+            与数据化符号来源表（<code>{kShapeDim, tensor_idx, dim_idx}</code> / <code>{kHostValue, tensor_idx, elem_idx, dtype}</code> /
+            <code>{kRank, tensor_idx}</code> / <code>{kInputValueForCond, input_data_idx}</code>）及错误提示字符串一同序列化到带版本的
+            <code>_guard_check_program</code>。</li>
+          <li><strong><code>InputValueForCondSource</code> 适配：</strong>在 <code>compiler/graph/passes/symbolic/symbolic_cond_remove_pass.cc</code> 及对应头文件中，
+            为该类增加数据化来源描述，以 <code>input_data_idx</code> 和读取规则替代 <code>GetSourceStr()</code> 生成的 C++ lambda；运行期按 tensor 的 dtype 与字节数读取，
+            保留 <code>DT_STRING</code> 空串判断及标量转换语义。空指针、长度不足或不支持的 dtype 必须报告求值失败，不能静默变成有效 Guard 结果。</li>
+          <li><strong>拟清理旧代码生成实现：</strong>移除 <code>guard_codegen.cc</code> 中的 C++ 文本拼接、<code>system("g++ -O2")</code> 编译、
+            <a href="https://gitcode.com/cann/ge/pull/6839">PR #6839</a> 的 <code>ToLongDouble</code> / <code>Rational</code> 浮点宏、
+            <a href="https://gitcode.com/cann/ge/pull/6770">PR #6770</a> 的分散宏补丁（<code>IsIntegral</code> / <code>ToDouble</code>）以及
+            <code>CompareEqual</code> 的 <code>1e-6</code> 浮点容差。</li>
+        </ul>
+
+        <h4>2) 运行期内置精确解释器草案（<code>base/common/</code>，零第三方运行期依赖，不链接 <code>libsymengine.a</code>）</h4>
+        <p>
+          运行期按符号来源表从实时输入读取整数值填入 <code>syms[]</code>，再通过带校验的 <code>for + switch</code> 执行 <code>GuardInstr[]</code>。
+          数值运算以带溢出检测的 <code>__int128</code> 为快路径，溢出后回退到受限轻量大整数；大整数常量不塞入 <code>GuardInstr::arg</code>，而是进入独立常量池。
+          有理数节点使用 <code>ExactRat{num, den}</code>，执行约分、规范化与交叉相乘比较。
+        </p>
+        <ul>
+          <li><strong>精确语义边界：</strong>“精确”仅承诺整数/有理数子集及其已定义的比较、整除、取模操作。<code>Exp/Log/Sqrt/非整数 Pow</code> 等超越或实数函数必须另行定义支持域、舍入和误差规则；在定义前拒绝降级或走明确回退，不得直接用 <code>double</code> 冒充精确语义。</li>
+          <li><strong>负数取模：</strong><code>ExactMod</code> 明确采用当前 C++ 整数 <code>%</code> 的截断余数语义，余数符号跟随被除数，例如 <code>-5 % 3 == -2</code>、<code>5 % -3 == 2</code>；它不是欧几里得余数，也不由 <code>ExactFloorDiv</code> 反推。除数为零必须失败。</li>
+          <li><strong>性能目标（非实测）：</strong>常见整数快路径以单次执行百纳秒级为设计目标，跨 <code>x86_64</code> / <code>aarch64</code> 保持一致语义；该数字未经新实现基准测试验证，验收前不得写成实测结果。</li>
+        </ul>
+        <div class="code-wrap">
+          <button class="copy-btn" type="button">复制</button>
+          <pre><code>enum class GuardOp : uint8_t {
+  kLoadSym, kPushConst, kAdd, kSub, kMul, kFloorDiv, kCeilDiv, kMod,
+  kEq, kNe, kLt, kLe, kAnd, kOr
+};
+struct GuardInstr { GuardOp op; uint32_t arg; };  // arg 是符号表或常量池索引
+
+enum class GuardSymKind : uint8_t { kShapeDim, kHostValue, kRank, kInputValueForCond };
+struct GuardSymbolSource { GuardSymKind kind; uint32_t tensor_idx; uint32_t sub_idx; int32_t dtype; };
+struct GuardProgram {
+  uint32_t version;
+  std::vector&lt;GuardInstr&gt; code;
+  std::vector&lt;ExactInt&gt; constants;  // 大整数常量池：序列化符号位 + 变长 limbs
+  std::vector&lt;GuardSymbolSource&gt; sources;
+};
+
+// 脱敏用例 B：N=s1*s2+s2*s3-3*s4，D=s4。
+// (D != 0) &amp;&amp; (N == 0) 对应 17 条指令：
+// {LOAD s1}, {LOAD s2}, {MUL}, {LOAD s2}, {LOAD s3}, {MUL}, {ADD},
+// {CONST 3}, {LOAD s4}, {MUL}, {SUB}, {CONST 0}, {EQ},
+// {LOAD s4}, {CONST 0}, {NE}, {AND}
+
+// 伪代码：返回 false 表示程序/输入无效或求值失败；有效 Guard=false 通过 result 返回。
+bool EvalOneGuard(const GuardProgram &amp;p, const ExactInt *syms, size_t sym_count, bool &amp;result) {
+  ExactVal stack[64];
+  size_t top = 0;
+  if (!ValidateProgram(p, sym_count)) return false;
+  for (const GuardInstr &amp;ins : p.code) {
+    if (!CheckStackEffect(ins, top)) return false;  // 下溢、上溢及最终栈深预校验
+    switch (ins.op) {
+      case GuardOp::kLoadSym:
+        if (ins.arg &gt;= sym_count) return false;
+        stack[top++] = ExactVal::FromInt(syms[ins.arg]); break;
+      case GuardOp::kPushConst:
+        if (ins.arg &gt;= p.constants.size()) return false;
+        stack[top++] = ExactVal::FromInt(p.constants[ins.arg]); break;
+      case GuardOp::kAdd: stack[top - 2] = ExactAdd(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kSub: stack[top - 2] = ExactSub(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kMul: stack[top - 2] = ExactMul(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kFloorDiv:
+        if (stack[top - 1].IsZero()) return false;
+        stack[top - 2] = ExactFloorDiv(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kCeilDiv:
+        if (stack[top - 1].IsZero()) return false;
+        stack[top - 2] = ExactCeilDiv(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kMod:
+        if (stack[top - 1].IsZero()) return false;
+        stack[top - 2] = ExactMod(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kEq: stack[top - 2] = ExactEq(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kNe: stack[top - 2] = ExactNe(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kLt: stack[top - 2] = ExactLt(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kLe: stack[top - 2] = ExactLe(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kAnd: stack[top - 2] = ExactAnd(stack[top - 2], stack[top - 1]); --top; break;
+      case GuardOp::kOr: stack[top - 2] = ExactOr(stack[top - 2], stack[top - 1]); --top; break;
+      default: return false;  // 未知 opcode 失败关闭，禁止 default 静默成功
+    }
+  }
+  if (top != 1U || !stack[0].IsBool()) return false;
+  result = stack[0].AsBool();
+  return true;
+}</code></pre>
+        </div>
+
+        <h4>3) 解码与执行前必须完成的校验</h4>
+        <ul>
+          <li><strong>版本与长度：</strong>校验 magic、格式版本和各 section 对齐；指令数、常量数、符号来源数、总字节数、单条大整数 limb 长度均设上限，拒绝截断、 trailing bytes、长度溢出及不兼容版本。</li>
+          <li><strong>大整数常量池：</strong>校验符号位、limb 编码、规范化形式和分配上限；<code>kPushConst</code> 只保存索引，不能将大整数截断为 <code>int64_t</code>。</li>
+          <li><strong>栈与索引：</strong>执行前按指令栈效应检查下溢/上溢及最终恰好一个布尔结果；校验符号表、常量池、来源表索引，以及运行期 tensor、dim、elem 索引边界。</li>
+          <li><strong>opcode 与除零：</strong>未知 opcode 一律失败关闭，<code>default</code> 不得静默成功；<code>kFloorDiv/kCeilDiv/kMod</code> 和有理数构造均检查除零。大整数分配失败、算术溢出无法回退或来源读取失败同样返回错误，不能当作 Guard 成立。</li>
+        </ul>
+
+        <h4>4) 消费点适配与历史 OM 兼容（草案）</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>模块与文件</th>
+                <th>适配行为</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>api/session/jit_execution/exe_points/guarded_execution_point.cc</code></td>
+                <td>在线 JIT 加载并校验 <code>_guard_check_program</code>，再调用 <code>EvalGuardProgram</code>。</td>
+              </tr>
+              <tr>
+                <td><code>base/common/helper/model_helper.cc</code><br/><code>base/common/helper/model_custom_kernels_helper.cc</code></td>
+                <td>离线 OM 序列化持久化与反序列化恢复带版本的 <code>_guard_check_program</code> 字节码数据，并保留历史属性兼容。</td>
+              </tr>
+              <tr>
+                <td><code>runtime/v1/hybrid/executor/hybrid_model_rt_v2_executor.cc</code></td>
+                <td>优先加载 <code>_guard_check_program</code> 走内置解释器；仅对不含新属性的历史老 OM 按 <code>_guard_check_so_data</code> 走原有 <code>dlopen</code> 兼容路径。</td>
+              </tr>
+              <tr>
+                <td><code>runtime/v2/engine/aicore/autofuse_dispatcher/dispatcher_table.cc</code></td>
+                <td>增加程序加载、校验与解释执行入口；新属性损坏必须报错并按既有策略禁用 Guard / 走 fallback body，不得当作 Guard 成功。</td>
+              </tr>
+              <tr>
+                <td><code>runtime/v2/api/api.cc</code></td>
+                <td><code>LoadGuardForExecutor</code> 同步适配 <code>_guard_check_program</code> 与 <code>DispatcherGuardChecker</code>；仅对不含新属性的历史 OM 保留 <code>LoadGuardSo</code> 路径，避免 RT2 API 加载链路遗漏。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>5) 防复发差分测试与验收标准（设计目标）</h4>
+        <ul>
+          <li>新增编译期 <code>SymEngine::subs</code> 与运行期 <code>EvalGuardProgram</code> 的差分回归 UT，覆盖：<code>INT64_MAX</code> 哨兵与纯字面量大整数、负数、质数分母 <code>d ∈ [2, 2000]</code>（含 <code>41, 43, 1433</code>）、符号分母展开求和（脱敏用例 A/B 原型）、嵌套 <code>Floor/Ceiling/Mod</code>，以及 <code>ExactMod(-5,3)=-2</code>、<code>ExactMod(5,-3)=2</code>。</li>
+          <li>为四类关系式验证 <code>D==0</code>、<code>D&gt;0</code>、<code>D&lt;0</code>；为畸形程序增加版本、长度、索引、栈、未知 opcode、除零与大整数常量池测试，区分“有效 Guard=false”和“求值失败”。</li>
+          <li>相关本地测试 <code>ut_expression</code>、<code>ut_libge_symbol_infer_utest</code>、<code>ut_jit_execution</code>、<code>autofuse_test</code> 及上述消费点相关 UT/ST 应通过，并补充 <code>runtime/v2/api/api.cc</code> 与 <code>InputValueForCondSource</code> 的适配回归。</li>
+          <li>远程 aarch64 环境重跑<strong>脱敏用例 A/B</strong>：目标是通过且 <code>guard_self_check_failure=False</code>、无相关错误日志；在实际上板前不得写成已通过。</li>
+          <li>性能验收须单独发布同环境、同输入的基准方法与实测结果；“百纳秒级”目前只是目标，不作为已完成结论。</li>
+        </ul>
+
+        <!-- Stage 3 -->
+        <h3 id="stage3"><span class="step-pill future">阶段 3 · 可选（远期）</span> 后续升级 SymEngine 时评估删除 <code>symengine_add_mod.patch</code></h3>
+        <p>
+          阶段 1 初版后的“<code>libaihac_symbolizer.so</code> 对 <code>SymEngine::Mod</code> 零直接引用”只是 GE 单仓、当前构建产物的静态结果，
+          <strong>不能据此推导其他仓库、其他组件、动态加载路径或历史序列化产物均未调用</strong>。阶段 3 的目标版本是 SymEngine
+          <code>v0.14.0</code>（拟升级目标，非当前 v0.12.0 基线），只有在下列前置检查全部通过后，才可在同一次跨仓流程中删除共享补丁。
+        </p>
+        <div class="callout danger">
+          <strong>删除共享补丁前的强制门槛：</strong>
+          <ol>
+            <li>完成 <code>cann/ge</code>、<code>cann/cmake</code>、第三方适配层及所有可获取使用方的跨仓符号与文本引用检查，覆盖直接调用、解析器、代码生成和条件编译路径；存在无法排查的使用方时不得删除。</li>
+            <li>完成序列化兼容检查：旧表达式字符串中的 <code>Mod(...)</code>、<code>Serialize()/Deserialize()</code> 往返、表达式比较及解析器回退均须验证，不能只做 GE 的 <code>nm</code> 检查。</li>
+            <li>完成旧产物兼容检查：历史 OM、Guard 数据、编译缓存与旧 <code>libsymengine.a</code> 混用场景须有明确支持或拒绝策略，并执行干净构建和相关 UT/ST 回归。</li>
+          </ol>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>顺序</th>
+                <th>仓库</th>
+                <th>操作清单</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td><code>cann-src-third-party/symengine</code></td>
+                <td>拟归档发布 <code>v0.14.0/symengine-0.14.0.tar.gz</code>（镜像仓分发）；版本与归档完整性需在实施时另行核验。</td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td><code>cann/cmake</code><br/><span style="color:var(--muted);font-size:12px;">当前锁 tag <code>master-066</code></span></td>
+                <td>
+                  前置检查通过后再删除 <code>third_party/patch/symengine_add_mod.patch</code>；
+                  修改 <code>third_party/symengine.cmake</code>：升级 URL/SHA256 至拟用的 <code>v0.14.0</code>、移除 <code>MOD_FILE</code> 判断与 <code>PATCH_COMMAND</code>、核对构建环境 CMake ≥ <code>3.18</code>、将版本号纳入缓存校验避免复用旧 <code>libsymengine.a</code>；合入后打新 tag。
+                </td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td><code>cann/ge</code></td>
+                <td>更新 <code>cmake/fetch_cann_cmake.cmake</code> 的 <code>CANN_CMAKE_TAG</code> / <code>CANN_CMAKE_SHA256</code>，同步更新 <code>scripts/download_third_party_source.sh:24</code> 下载链接并回归 UT/ST、序列化与历史 OM 兼容用例。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout warn">
+          <strong>本地联调方式：</strong><code>cmake/fetch_cann_cmake.cmake:11-12</code> 优先加载 <code>${CANN_3RD_LIB_PATH}/cann-cmake</code>。
+          联调时将修改后的 <code>cann/cmake</code> 放到该目录并清理旧 <code>third_party/symengine</code> 与 <code>third_party/lib_cache/symengine</code>，即可直接完成端到端编译测试；该步骤不能替代上述跨仓与旧产物检查。
+        </div>
+      </section>
+
+      <div class="footer">
+        GE 符号化 Mod 剥离与 Guard 字节码精确求值实施计划 · 基于 <code>cann/ge</code> 基线源码与远程 aarch64 历史脱敏实测整理 · 自包含离线版
+      </div>
+    </main>
+  </div>
+
+  <script>
+    document.querySelectorAll('.copy-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.parentElement.querySelector('pre code');
+        if (!code) return;
+        var text = code.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            btn.textContent = '已复制';
+            setTimeout(function () { btn.textContent = '复制'; }, 1400);
+          });
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          btn.textContent = '已复制';
+          setTimeout(function () { btn.textContent = '复制'; }, 1400);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

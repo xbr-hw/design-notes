@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GE JIT 执行器核心概念关系全景图（基线 7137268ac）</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #dfe5ee;
+    --border-strong: #c5d0df;
+    --text: #1b2430;
+    --muted: #5a6678;
+    --subtle: #7e8a9c;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --teal: #0f766e;
+    --teal-soft: #f0fdfa;
+    --purple: #6d28d9;
+    --purple-soft: #f5f3ff;
+    --amber: #b45309;
+    --amber-soft: #fffbeb;
+    --red: #b91c1c;
+    --red-soft: #fef2f2;
+    --green: #15803d;
+    --green-soft: #f0fdf4;
+    --slate: #334155;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07);
+    --radius: 12px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    font-size: 14px;
+  }
+  /* Top sticky nav */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+  }
+  .brand-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #0f766e);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+  .nav-links {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .nav-links a {
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 13px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    transition: all 0.15s;
+  }
+  .nav-links a:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .container {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #ffffff 0%, #f0f5ff 60%, #effaf8 100%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 28px;
+    box-shadow: var(--shadow-sm);
+  }
+  .hero h1 {
+    margin: 0 0 8px 0;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+  .hero p {
+    margin: 0 0 18px 0;
+    color: var(--muted);
+    max-width: 960px;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--subtle);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .kpi-val {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .kpi-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  /* Section wrapper */
+  .section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 24px;
+    box-shadow: var(--shadow-sm);
+    scroll-margin-top: 64px;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .step-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.03em;
+  }
+  .section-desc {
+    margin: 4px 0 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* Filter chips */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+  .chip {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .chip.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* Architecture grid */
+  .arch-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1080px) {
+    .arch-layout { grid-template-columns: 1fr; }
+  }
+  .svg-wrap {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fcfdff;
+    overflow-x: auto;
+    padding: 8px;
+  }
+  .svg-wrap svg {
+    display: block;
+    width: 100%;
+    min-width: 820px;
+    height: auto;
+  }
+  .node-box {
+    cursor: pointer;
+    transition: opacity 0.2s, filter 0.2s;
+  }
+  .node-box rect.card {
+    transition: stroke 0.2s, stroke-width 0.2s;
+  }
+  .node-box:hover rect.card {
+    stroke-width: 2.4;
+  }
+  .node-box.dimmed {
+    opacity: 0.22;
+  }
+  .node-box.selected rect.card {
+    stroke: #2563eb !important;
+    stroke-width: 2.8 !important;
+    filter: drop-shadow(0 3px 8px rgba(37, 99, 235, 0.24));
+  }
+  .edge-group {
+    transition: opacity 0.2s;
+  }
+  .edge-group.dimmed {
+    opacity: 0.12;
+  }
+  .edge-group.highlighted path {
+    stroke-width: 2.4 !important;
+  }
+
+  /* Inspector card */
+  .inspector {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-alt);
+    padding: 16px;
+    position: sticky;
+    top: 68px;
+  }
+  .inspector-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+  }
+  .inspector h3 {
+    margin: 0 0 6px 0;
+    font-size: 16px;
+  }
+  .inspector-sub {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    background: #eef2f7;
+    padding: 4px 8px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    word-break: break-all;
+  }
+  .inspector-row {
+    margin-bottom: 10px;
+  }
+  .inspector-row:last-child { margin-bottom: 0; }
+  .inspector-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--subtle);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 3px;
+  }
+  .inspector-text {
+    font-size: 13px;
+    color: var(--text);
+  }
+  .inspector-list {
+    margin: 4px 0 0 0;
+    padding-left: 16px;
+    font-size: 12.5px;
+    color: var(--text);
+  }
+  .inspector-list li { margin-bottom: 4px; }
+  .inspector-tip {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--amber-soft);
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 12.5px;
+  }
+  .code-ref {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: #eef2f7;
+    color: #1e293b;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Disambiguation 3-col cards */
+  .cards-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 1024px) {
+    .cards-3 { grid-template-columns: 1fr; }
+  }
+  .info-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    background: var(--surface-alt);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .info-card h3 {
+    margin: 0;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mini-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .mini-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .mini-box p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+  .pill-blue { background: var(--accent-soft); color: var(--accent); }
+  .pill-teal { background: var(--teal-soft); color: var(--teal); }
+  .pill-purple { background: var(--purple-soft); color: var(--purple); }
+  .pill-amber { background: var(--amber-soft); color: var(--amber); }
+  .pill-red { background: var(--red-soft); color: var(--red); }
+  .pill-green { background: var(--green-soft); color: var(--green); }
+
+  /* Tabs for flow scenarios */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .flow-banner {
+    padding: 10px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    border: 1px solid transparent;
+  }
+  .swimlane-grid {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow-x: auto;
+    background: #fcfdff;
+  }
+  .swim-table {
+    width: 100%;
+    min-width: 820px;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .swim-table th {
+    background: #f1f5f9;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    padding: 9px 10px;
+    font-size: 12px;
+    color: var(--slate);
+    text-align: center;
+  }
+  .swim-table th:last-child, .swim-table td:last-child { border-right: none; }
+  .swim-table td {
+    border-bottom: 1px solid #edf1f6;
+    border-right: 1px solid #edf1f6;
+    padding: 8px 8px;
+    vertical-align: top;
+    font-size: 12px;
+  }
+  .swim-table tr:last-child td { border-bottom: none; }
+  .swim-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--slate);
+    margin-right: 5px;
+  }
+  .swim-card {
+    border-radius: 7px;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    background: #fff;
+    line-height: 1.4;
+  }
+  .swim-card.lock {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #7f1d1d;
+  }
+  .swim-card.unlock {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #14532d;
+  }
+  .swim-card.action {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e3a8a;
+  }
+  .swim-card.npu {
+    background: #f5f3ff;
+    border-color: #ddd6fe;
+    color: #4c1d95;
+  }
+  .flow-note {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 9px;
+    background: #f8fafc;
+    border: 1px dashed var(--border-strong);
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  /* Simulator */
+  .sim-layout {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .sim-layout { grid-template-columns: 1fr; }
+  }
+  .sim-controls {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-alt);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .preset-btn {
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .preset-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .slider-group label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+  .slider-group label span.num {
+    color: var(--accent);
+    font-family: var(--font-mono);
+  }
+  .slider-group input[type=range] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .slider-hint {
+    font-size: 11px;
+    color: var(--subtle);
+    margin-top: 2px;
+  }
+  .sim-outputs {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sim-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+  }
+  .metric-box {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--surface-alt);
+  }
+  .metric-box.warn {
+    background: var(--amber-soft);
+    border-color: #fcd34d;
+  }
+  .metric-box.danger {
+    background: var(--red-soft);
+    border-color: #fca5a5;
+  }
+  .metric-box.ok {
+    background: var(--green-soft);
+    border-color: #86efac;
+  }
+  .metric-title {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .metric-value {
+    font-size: 20px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    color: var(--text);
+  }
+  .metric-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .bar-panel {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: #fcfdff;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .bar-track {
+    height: 14px;
+    border-radius: 999px;
+    background: #e5eaf1;
+    overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.25s ease, background 0.25s ease;
+  }
+  .sim-matrix {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--surface-alt);
+  }
+  .sim-matrix-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .matrix-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow-x: auto;
+  }
+  .matrix-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .matrix-label {
+    width: 66px;
+    flex-shrink: 0;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+  }
+  .matrix-cell {
+    min-width: 58px;
+    height: 26px;
+    border-radius: 5px;
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    font-weight: 600;
+  }
+  .cell-compile { background: #dbeafe; border-color: #93c5fd; color: #1e3a8a; }
+  .cell-fork { background: #fef3c7; border-color: #fcd34d; color: #78350f; }
+  .cell-idle { background: #f1f5f9; border-color: #e2e8f0; color: #94a3b8; }
+  .sim-alert {
+    padding: 10px 13px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    border: 1px solid transparent;
+  }
+  .sim-alert.danger { background: var(--red-soft); border-color: #fca5a5; color: #7f1d1d; }
+  .sim-alert.warn { background: var(--amber-soft); border-color: #fcd34d; color: #78350f; }
+  .sim-alert.ok { background: var(--green-soft); border-color: #86efac; color: #14532d; }
+
+  /* Reference table */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  table.ref-table {
+    width: 100%;
+    min-width: 920px;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  table.ref-table th {
+    background: #f1f5f9;
+    color: var(--slate);
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+    position: sticky;
+    top: 0;
+  }
+  table.ref-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #edf1f6;
+    vertical-align: top;
+  }
+  table.ref-table tr:last-child td { border-bottom: none; }
+  table.ref-table tr:hover td { background: #f8fbff; }
+
+  .legend-inline {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+  .footer {
+    text-align: center;
+    color: var(--subtle);
+    font-size: 12px;
+    padding: 6px 0 24px 0;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-badge">JIT</span>
+      <span>GE JIT 执行器核心概念关系全景图</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#sec-arch">1. 分层关系图</a>
+      <a href="#sec-disambig">2. 易混概念辨析</a>
+      <a href="#sec-flow">3. 线程与锁流程</a>
+      <a href="#sec-sim">4. 数量与内存模拟</a>
+      <a href="#sec-table">5. 基线速查表</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- Hero -->
+  <section class="hero">
+    <h1>AutoFuse / JIT 执行器环境下核心概念如何协作？</h1>
+    <p>
+      本页基于公开 GE 源码快照 <strong>7137268ac</strong> 绘制，梳理 <strong>进程 (Process)</strong>、<strong>Session</strong>、<strong>线程 (Thread)</strong>、<strong>JitExecutor</strong>、<strong>Instance（双重含义）</strong>、<strong>GEP</strong>、<strong>Guard</strong>、<strong>Graph（4 层）</strong> 与 <strong>Model（编译态/运行态）</strong> 之间的归属、基数、锁边界与内存放大关系。源码路径和行号仅用于定位该快照，不构成跨版本权威承诺；后续请以符号名复核。完全离线单文件，可直接在浏览器打开交互探索。
+    </p>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label"><span>Process 进程级管理</span><span class="pill pill-blue">按作用域</span></div>
+        <div class="kpi-val">SessionMgr / ModelMgr / VarManagerPool</div>
+        <div class="kpi-sub">VarManagerPool 是进程单例；资源预算取决于部署环境</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>JIT 线程拓扑</span><span class="pill pill-teal">每 UserGraph</span></div>
+        <div class="kpi-val">默认目标 1 + min(N, 8)</div>
+        <div class="kpi-sub">创建成功时；MULTI_THREAD_COMPILE=0 工作线程为 1</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>Instance 双重含义</span><span class="pill pill-amber">最易混淆</span></div>
+        <div class="kpi-val">槽位 ≠ 图实例 ID</div>
+        <div class="kpi-sub">AddGraphInstance 造槽位；Compile/Fork 分配 instance_id，Load 建运行态</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>GEP 缓存上限</span><span class="pill pill-purple">每 EP</span></div>
+        <div class="kpi-val">MAX_GUARD_CACHE = 10</div>
+        <div class="kpi-sub">淘汰释放 GEP/Guard 部分 Host 引用，不卸载图/Model</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span>设备权重估算（限定条件）</span><span class="pill pill-red">固定集合满载</span></div>
+        <div class="kpi-val">N_gep × N_exec × W</div>
+        <div class="kpi-sub">固定 executor/GEP 集合全命中且未清理；churn 累计可增长</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 1: Interactive Layered Architecture Diagram -->
+  <section class="section" id="sec-arch">
+    <div class="section-head">
+      <div>
+        <h2><span class="step-tag">01</span>交互式分层架构与关系图</h2>
+        <p class="section-desc">点击顶部筛选标签或图中任意节点，查看对应 C++ 类、源码路径、基数关系、生命周期与易踩坑点。</p>
+      </div>
+    </div>
+
+    <div class="chips" id="filterChips">
+      <button class="chip active" data-filter="all">全部概念</button>
+      <button class="chip" data-filter="process">进程 Process</button>
+      <button class="chip" data-filter="thread">线程 Thread</button>
+      <button class="chip" data-filter="jit">JitExecutor</button>
+      <button class="chip" data-filter="instance">Instance</button>
+      <button class="chip" data-filter="gep">GEP</button>
+      <button class="chip" data-filter="guard">Guard</button>
+      <button class="chip" data-filter="graph">Graph</button>
+      <button class="chip" data-filter="model">Model</button>
+    </div>
+
+    <div class="arch-layout">
+      <div class="svg-wrap">
+        <svg id="archSvg" viewBox="0 0 920 650" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+            </marker>
+            <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d28d9"/>
+            </marker>
+            <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+            </marker>
+            <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#b91c1c"/>
+            </marker>
+            <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+          </defs>
+
+          <!-- Background layer bands -->
+          <rect x="10" y="10" width="900" height="72" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+          <text x="24" y="30" font-size="11" font-weight="700" fill="#475569">L1 · 进程级 Process</text>
+
+          <rect x="10" y="96" width="900" height="84" rx="12" fill="#eff6ff" fill-opacity="0.55" stroke="#bfdbfe" stroke-dasharray="4 3"/>
+          <text x="24" y="116" font-size="11" font-weight="700" fill="#1d4ed8">L2 · 会话与控制器 Session / UserGraphControl</text>
+
+          <rect x="10" y="194" width="435" height="232" rx="12" fill="#f5f3ff" fill-opacity="0.5" stroke="#ddd6fe" stroke-dasharray="4 3"/>
+          <text x="24" y="214" font-size="11" font-weight="700" fill="#6d28d9">L3A · 编译产物与特化分支（共享）</text>
+
+          <rect x="462" y="194" width="448" height="232" rx="12" fill="#f0fdfa" fill-opacity="0.6" stroke="#99f6e4" stroke-dasharray="4 3"/>
+          <text x="476" y="214" font-size="11" font-weight="700" fill="#0f766e">L3B · 并发执行槽位与线程（每 AddGraph 扩容）</text>
+
+          <rect x="10" y="440" width="900" height="90" rx="12" fill="#fffbeb" fill-opacity="0.6" stroke="#fde68a" stroke-dasharray="4 3"/>
+          <text x="24" y="460" font-size="11" font-weight="700" fill="#b45309">L4 · 懒映射层：(JitExecutor, GEP) → instance_id (inner_ge_graph_id)</text>
+
+          <rect x="10" y="544" width="900" height="96" rx="12" fill="#fef2f2" fill-opacity="0.48" stroke="#fecaca" stroke-dasharray="4 3"/>
+          <text x="24" y="564" font-size="11" font-weight="700" fill="#991b1b">L5 · 模型与物理内存层（编译态 Host vs 加载态 Device HBM）</text>
+
+          <!-- Edges (drawn beneath nodes) -->
+          <g class="edge-group" data-nodes="process session">
+            <path d="M 270 68 L 270 112" stroke="#64748b" stroke-width="1.6" fill="none" marker-end="url(#arr-slate)"/>
+            <text x="278" y="94" font-size="10.5" fill="#475569">1:N 管理</text>
+          </g>
+          <g class="edge-group" data-nodes="process model_rt">
+            <path d="M 790 68 L 790 100 L 892 100 L 892 598 L 835 598" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 3" fill="none" marker-end="url(#arr-slate)"/>
+            <text x="802" y="92" font-size="10" fill="#475569">注册 model_id</text>
+          </g>
+          <g class="edge-group" data-nodes="session ugc">
+            <path d="M 358 143 L 408 143" stroke="#2563eb" stroke-width="1.8" fill="none" marker-end="url(#arr-blue)"/>
+            <text x="366" y="136" font-size="10.5" fill="#1d4ed8">1:N</text>
+          </g>
+          <g class="edge-group" data-nodes="session gm">
+            <path d="M 180 170 L 180 186 L 448 186 L 448 485 L 430 485" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-slate)"/>
+            <text x="200" y="182" font-size="9.5" fill="#475569">持有 GraphManager</text>
+          </g>
+          <g class="edge-group" data-nodes="ugc ep">
+            <path d="M 465 170 L 465 186 L 220 186 L 220 226" stroke="#6d28d9" stroke-width="1.7" fill="none" marker-end="url(#arr-purple)"/>
+            <text x="280" y="206" font-size="10" fill="#6d28d9">ExecutionOrder (1:K sliced_graph)</text>
+          </g>
+          <g class="edge-group" data-nodes="ugc disp_thread">
+            <path d="M 600 170 L 600 226" stroke="#0f766e" stroke-width="1.7" fill="none" marker-end="url(#arr-teal)"/>
+            <text x="608" y="206" font-size="10" fill="#0f766e">1:1 调度线程</text>
+          </g>
+          <g class="edge-group" data-nodes="ugc jit_exec">
+            <path d="M 730 170 L 730 226" stroke="#0f766e" stroke-width="1.7" fill="none" marker-end="url(#arr-teal)"/>
+            <text x="738" y="206" font-size="10" fill="#0f766e">AddGraph → 1:N 槽位</text>
+          </g>
+          <g class="edge-group" data-nodes="ep gep">
+            <path d="M 220 280 L 220 314" stroke="#6d28d9" stroke-width="1.8" fill="none" marker-end="url(#arr-purple)"/>
+            <text x="228" y="302" font-size="10" fill="#6d28d9">GuardCheckCache (≤10)</text>
+          </g>
+          <g class="edge-group" data-nodes="gep guard">
+            <path d="M 145 368 L 145 384 L 118 384 L 118 400" stroke="#6d28d9" stroke-width="1.5" fill="none"/>
+            <path d="M 220 368 L 220 384 L 220 384 L 220 398" stroke="#6d28d9" stroke-width="1.5" fill="none" opacity="0"/>
+          </g>
+          <g class="edge-group" data-nodes="gep guard">
+            <path d="M 332 342 L 352 342" stroke="#6d28d9" stroke-width="1.6" fill="none" marker-end="url(#arr-purple)"/>
+          </g>
+          <g class="edge-group" data-nodes="disp_thread worker_pool">
+            <path d="M 556 280 L 556 320" stroke="#0f766e" stroke-width="1.8" fill="none" marker-end="url(#arr-teal)"/>
+            <text x="478" y="305" font-size="9.5" fill="#0f766e">commit 任务</text>
+          </g>
+          <g class="edge-group" data-nodes="disp_thread jit_exec">
+            <path d="M 636 254 L 664 254" stroke="#0f766e" stroke-width="1.6" fill="none" marker-end="url(#arr-teal)"/>
+            <text x="637" y="247" font-size="9" fill="#0f766e">LIFO</text>
+          </g>
+          <g class="edge-group" data-nodes="worker_pool jit_exec">
+            <path d="M 636 346 L 664 346" stroke="#0f766e" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-teal)"/>
+            <text x="637" y="339" font-size="9" fill="#0f766e">借用执行</text>
+          </g>
+          <g class="edge-group" data-nodes="jit_exec instance_id">
+            <path d="M 758 378 L 758 468" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#arr-amber)"/>
+            <text x="766" y="420" font-size="10" fill="#b45309">geps_to_inner_id_</text>
+          </g>
+          <g class="edge-group" data-nodes="gep instance_id">
+            <path d="M 220 368 L 220 456 L 560 456 L 560 468" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#arr-amber)"/>
+            <text x="275" y="451" font-size="10" fill="#b45309">1 次 Compile + 最多 (N_exec−1) 次懒 Fork</text>
+          </g>
+          <g class="edge-group" data-nodes="gep compile_model">
+            <path d="M 130 368 L 130 572" stroke="#b91c1c" stroke-width="1.7" fill="none" marker-end="url(#arr-red)"/>
+            <text x="26" y="510" font-size="10" fill="#991b1b">1 组源编译产物</text>
+            <text x="26" y="524" font-size="9.5" fill="#991b1b">Host 按实际产物与权重估算</text>
+          </g>
+          <g class="edge-group" data-nodes="instance_id gm">
+            <path d="M 480 494 L 428 494" stroke="#b45309" stroke-width="1.6" fill="none" marker-end="url(#arr-amber)"/>
+            <text x="434" y="486" font-size="9.5" fill="#b45309">查表</text>
+          </g>
+          <g class="edge-group" data-nodes="gm compile_model">
+            <path d="M 296 520 L 296 572" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-slate)"/>
+            <text x="304" y="553" font-size="9.5" fill="#475569">Fork 新建 Root 壳，共享内部对象</text>
+          </g>
+          <g class="edge-group" data-nodes="instance_id model_rt">
+            <path d="M 670 520 L 670 572" stroke="#b91c1c" stroke-width="1.9" fill="none" marker-end="url(#arr-red)"/>
+            <text x="678" y="553" font-size="10" fill="#991b1b">1:1 Load；未复用外部权重时分配设备权重</text>
+          </g>
+          <g class="edge-group" data-nodes="compile_model model_rt">
+            <path d="M 426 602 L 496 602" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="5 3" fill="none" marker-end="url(#arr-red)"/>
+            <text x="434" y="594" font-size="9.5" fill="#991b1b">零拷贝源 + H2D</text>
+          </g>
+          <g class="edge-group" data-nodes="guard gep">
+            <path d="M 392 384 L 392 390" stroke="#6d28d9" stroke-width="1" opacity="0"/>
+          </g>
+
+          <!-- NODES -->
+          <!-- L1 Process -->
+          <g class="node-box" data-id="process" data-tags="process">
+            <rect class="card" x="150" y="24" width="320" height="46" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.6"/>
+            <text x="310" y="43" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">进程级管理入口 (Process)</text>
+            <text x="310" y="59" text-anchor="middle" font-size="10.5" fill="#64748b">SessionManager · ModelManager · MemManager · VarManagerPool</text>
+          </g>
+          <g class="node-box" data-id="process_hw" data-tags="process model">
+            <rect class="card" x="540" y="24" width="320" height="46" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.4"/>
+            <text x="700" y="43" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">物理资源池 (HBM / Host cgroup)</text>
+            <text x="700" y="59" text-anchor="middle" font-size="10.5" fill="#64748b">同一进程内所有 Session / GEP / Model 共享上限</text>
+          </g>
+
+          <!-- L2 Session & UserGraphControl -->
+          <g class="node-box" data-id="session" data-tags="process graph">
+            <rect class="card" x="50" y="122" width="308" height="48" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+            <text x="204" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">InnerSession + UserGraphsManager</text>
+            <text x="204" y="159" text-anchor="middle" font-size="10.5" fill="#475569">user_graph_id → UserGraphControl · CompileContext</text>
+          </g>
+          <g class="node-box" data-id="ugc" data-tags="jit thread graph">
+            <rect class="card" x="408" y="122" width="430" height="48" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+            <text x="623" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">UserGraphControl（每 user_graph_id 唯一）</text>
+            <text x="623" y="159" text-anchor="middle" font-size="10.5" fill="#1e40af">共享 compile_mutex_ · executions_ 队列 · ExecutionOrder · cmc_</text>
+          </g>
+
+          <!-- L3A Left: EP -> GEP -> Guard -->
+          <g class="node-box" data-id="ep" data-tags="graph gep">
+            <rect class="card" x="62" y="226" width="316" height="54" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.6"/>
+            <text x="220" y="247" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4c1d95">ExecutionPoint (EP)</text>
+            <text x="220" y="264" text-anchor="middle" font-size="10.5" fill="#64748b">L2 sliced_graph_ 模板 + GuardCheckCache (MAX=10)</text>
+          </g>
+          <g class="node-box" data-id="gep" data-tags="gep graph">
+            <rect class="card" x="62" y="314" width="270" height="54" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.8"/>
+            <text x="197" y="335" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4c1d95">GEP (GuardedExecutionPoint)</text>
+            <text x="197" y="352" text-anchor="middle" font-size="10.5" fill="#5b21b6">compiled_graph_ · compiled_graph_id_ · forked_ids</text>
+          </g>
+          <g class="node-box" data-id="guard" data-tags="guard gep">
+            <rect class="card" x="352" y="302" width="84" height="80" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+            <text x="394" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#5b21b6">Guard</text>
+            <text x="394" y="345" text-anchor="middle" font-size="9.5" fill="#64748b">SO 校验函数</text>
+            <text x="394" y="360" text-anchor="middle" font-size="9.5" fill="#64748b">memfd+dlopen</text>
+            <text x="394" y="373" text-anchor="middle" font-size="9.5" fill="#64748b">ShapeEnvAttr</text>
+          </g>
+          <rect x="62" y="382" width="374" height="30" rx="7" fill="#fff" stroke="#ddd6fe"/>
+          <text x="249" y="401" text-anchor="middle" font-size="10.5" fill="#5b21b6">一个 EP 最多缓存 10 个 GEP（priority_ 原子计数，淘汰按 min_element）</text>
+
+          <!-- L3B Right: Threads & JitExecutorPool -->
+          <g class="node-box" data-id="disp_thread" data-tags="thread">
+            <rect class="card" x="478" y="226" width="158" height="54" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.6"/>
+            <text x="557" y="246" text-anchor="middle" font-size="11.5" font-weight="700" fill="#134e4a">调度线程 (1 条)</text>
+            <text x="557" y="263" text-anchor="middle" font-size="9.8" fill="#475569">user_graph_exe_thread_</text>
+          </g>
+          <g class="node-box" data-id="worker_pool" data-tags="thread">
+            <rect class="card" x="478" y="320" width="158" height="58" rx="10" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.6"/>
+            <text x="557" y="340" text-anchor="middle" font-size="11.5" font-weight="700" fill="#134e4a">工作线程池</text>
+            <text x="557" y="356" text-anchor="middle" font-size="9.8" fill="#0f766e">jit_exe_thread_pool_</text>
+            <text x="557" y="370" text-anchor="middle" font-size="9.5" fill="#475569">默认目标 min(N_exec,8)；配置/创建结果可减少</text>
+          </g>
+          <g class="node-box" data-id="jit_exec" data-tags="jit instance">
+            <rect class="card" x="664" y="226" width="228" height="152" rx="12" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+            <text x="778" y="248" text-anchor="middle" font-size="12.5" font-weight="700" fill="#134e4a">JitExecutorPool (LIFO 栈)</text>
+            <text x="778" y="265" text-anchor="middle" font-size="10" fill="#0f766e">N_exec 个 JitExecutor（可超过 8）</text>
+            <rect x="678" y="278" width="200" height="88" rx="8" fill="#f0fdfa" stroke="#5eead4"/>
+            <text x="778" y="297" text-anchor="middle" font-size="11" font-weight="700" fill="#115e59">单个 JitExecutor 私有状态</text>
+            <text x="690" y="315" font-size="10" fill="#334155">• stream_（独立 NPU 执行流）</text>
+            <text x="690" y="331" font-size="10" fill="#334155">• device_allocator_（私有内存池）</text>
+            <text x="690" y="347" font-size="10" fill="#334155">• geps_to_inner_ge_graph_id_</text>
+            <text x="690" y="361" font-size="10" fill="#334155">• guarded_execution_cache_</text>
+          </g>
+          <rect x="478" y="388" width="414" height="24" rx="6" fill="#fff" stroke="#99f6e4"/>
+          <text x="685" y="404" text-anchor="middle" font-size="10" fill="#0f766e">同步 API（RunGraph / ExecuteWithStreamAsync）直接在调用线程借用空闲 JitExecutor</text>
+
+          <!-- L4 GraphManager & Instance ID -->
+          <g class="node-box" data-id="gm" data-tags="graph process">
+            <rect class="card" x="164" y="468" width="264" height="52" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+            <text x="296" y="489" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">GraphManager::graph_map_</text>
+            <text x="296" y="506" text-anchor="middle" font-size="10" fill="#64748b">inner_ge_graph_id → GraphNode（L3 图）</text>
+          </g>
+          <g class="node-box" data-id="instance_id" data-tags="instance graph model">
+            <rect class="card" x="480" y="468" width="380" height="52" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+            <text x="670" y="489" text-anchor="middle" font-size="12.5" font-weight="700" fill="#78350f">instance_id / inner_ge_graph_id（Instance 含义 B）</text>
+            <text x="670" y="506" text-anchor="middle" font-size="10" fill="#92400e">每个活跃 (JitExecutor, GEP) 对独占一个 ID（首次 Compile，其余懒 Fork）</text>
+          </g>
+
+          <!-- L5 Compile vs Runtime Model -->
+          <g class="node-box" data-id="compile_model" data-tags="model graph">
+            <rect class="card" x="62" y="572" width="364" height="58" rx="10" fill="#ffffff" stroke="#b91c1c" stroke-width="1.6"/>
+            <text x="244" y="593" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7f1d1d">编译态：GeRootModel / GeModel</text>
+            <text x="244" y="610" text-anchor="middle" font-size="10.2" fill="#475569">每 GEP 有源编译产物；Fork 另建 GeRootModel 壳</text>
+            <text x="244" y="623" text-anchor="middle" font-size="9.5" fill="#991b1b">共享内部 GeModel / weights_buffer_；Host 按实际内容估算</text>
+          </g>
+          <g class="node-box" data-id="model_rt" data-tags="model instance graph">
+            <rect class="card" x="496" y="572" width="340" height="58" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.8"/>
+            <text x="666" y="593" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7f1d1d">运行态：HybridDavinciModel / ModelV2Executor</text>
+            <text x="666" y="610" text-anchor="middle" font-size="10.2" fill="#7f1d1d">每 loaded instance_id 1 个 model_id · 含 L4 ExecuteGraph</text>
+            <text x="666" y="623" text-anchor="middle" font-size="9.5" fill="#991b1b">未提供有效外部权重内存时，按需分配设备权重</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Inspector Panel -->
+      <aside class="inspector" id="inspectorPanel"></aside>
+    </div>
+  </section>
+
+  <!-- Section 2: Disambiguation Cards -->
+  <section class="section" id="sec-disambig">
+    <div class="section-head">
+      <div>
+        <h2><span class="step-tag">02</span>最容易混淆的 3 组概念辨析</h2>
+        <p class="section-desc">很多讨论把“槽位、图实例、Model、GEP、Guard”混为一谈，下面按源码严格拆解。</p>
+      </div>
+    </div>
+
+    <div class="cards-3">
+      <div class="info-card">
+        <h3><span class="pill pill-amber">辨析 A</span>Instance 的双重含义</h3>
+        <div class="mini-box">
+          <div class="mini-title"><span>含义 1：执行槽位实例</span><span class="code-ref">AddGraphInstance()</span></div>
+          <p>同一 <span class="code-ref">user_graph_id</span> 每调一次 <span class="code-ref">AddGraph</span>，向 <span class="code-ref">JitExecutorPool</span> 新增 1 个 <span class="code-ref">JitExecutor</span>（决定最大并发度 N<sub>exec</sub>，独占 stream 与 allocator）。</p>
+        </div>
+        <div class="mini-box">
+          <div class="mini-title"><span>含义 2：内部图/模型实例</span><span class="code-ref">instance_id</span></div>
+          <p>在 <span class="code-ref">CompileAndLoad</span> 中，某个 <span class="code-ref">JitExecutor</span> 首次命中某 GEP 时申请的新 <span class="code-ref">inner_ge_graph_id</span>（首次 Compile，其余懒 Fork）。每次成功 Load 对应独立运行态 <span class="code-ref">model_id</span>；在本页设定的未复用外部权重内存场景下，可估算为一份设备权重 W。</p>
+        </div>
+        <div class="mini-box" style="background:var(--amber-soft);border-color:#fde68a;">
+          <div class="mini-title" style="color:#92400e;">关键推论</div>
+          <p style="color:#92400e;"><strong>不会</strong>一调 AddGraph 就立刻复制 N<sub>exec</sub> 份模型！固定 GEP 上，多个槽位都实际命中时才按需懒 Fork+Load，最多形成 N<sub>exec</sub> 个组合；多 GEP 换入换出的累计生命周期数量需另计。</p>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3><span class="pill pill-blue">辨析 B</span>Graph 的 4 个层次</h3>
+        <div class="mini-box">
+          <div class="mini-title"><span>L1 · user_graph</span><span class="pill pill-blue">用户视角</span></div>
+          <p>业务传入的原始计算图，以 <span class="code-ref">user_graph_id</span> 为键对应一个 <span class="code-ref">UserGraphControl</span>。</p>
+        </div>
+        <div class="mini-box">
+          <div class="mini-title"><span>L2 · sliced_graph</span><span class="pill pill-purple">EP 模板</span></div>
+          <p>切图后挂在 <span class="code-ref">ExecutionPoint</span> 上的模板图，通常不直接执行；Guard miss 时拷贝一份用于特化编译。</p>
+        </div>
+        <div class="mini-box">
+          <div class="mini-title"><span>L3 · inner_ge_graph</span><span class="pill pill-amber">GraphNode</span></div>
+          <p>注册在 <span class="code-ref">GraphManager::graph_map_</span> 中；Compile 产生源 GraphNode，Fork 创建新 GraphNode 和新 <span class="code-ref">GeRootModel</span> 壳，共享内部 <span class="code-ref">GeModel</span>、<span class="code-ref">weights_buffer_</span> 等编译期对象。</p>
+        </div>
+        <div class="mini-box">
+          <div class="mini-title"><span>L4 · RT2 ExecuteGraph</span><span class="pill pill-red">运行态</span></div>
+          <p>Load 阶段 Lowering 出的 <span class="code-ref">kInitExeGraph / kMainExeGraph / kDeInitExeGraph</span>，直接驱动设备执行。</p>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h3><span class="pill pill-purple">辨析 C</span>Guard vs GEP vs Model</h3>
+        <div class="mini-box">
+          <div class="mini-title"><span>Guard（匹配条件）</span><span class="code-ref">.so 函数</span></div>
+          <p>由符号推导产生的布尔约束集合，经 <span class="code-ref">GuardCodegen</span> 编译为 <span class="code-ref">GuardCheckFunc</span>，通过 <span class="code-ref">memfd_create + dlopen</span> 驻留内存。只决定“能否复用这份编译结果”。</p>
+        </div>
+        <div class="mini-box">
+          <div class="mini-title"><span>GEP（特化容器）</span><span class="code-ref">GuardCheckCache</span></div>
+          <p>将「1 个 Guard 匹配器 + 1 份 compiled_graph_ + 1 个源 graph_id + N 个 forked_ids」打包成一个对象；每个 EP 最多保留 10 个。</p>
+        </div>
+        <div class="mini-box">
+          <div class="mini-title"><span>Model（两态分离）</span><span class="pill pill-red">内存主力</span></div>
+          <p>编译态每个源 GEP 有对应编译产物；Fork 新建 <span class="code-ref">GeRootModel</span> 壳并共享内部 <span class="code-ref">GeModel / weights_buffer_</span>，Host 按实际产物与权重估算，不能统一记为 1W。运行态 <span class="code-ref">HybridDavinciModel / ModelV2Executor</span> 按 loaded instance_id 创建；未提供有效 <span class="code-ref">outer_weight_mem</span> 时按需分配设备权重。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Interactive Execution & Threading Flow -->
+  <section class="section" id="sec-flow">
+    <div class="section-head">
+      <div>
+        <h2><span class="step-tag">03</span>线程分工与锁边界交互演示</h2>
+        <p class="section-desc">切换 3 种典型运行时路径，看清请求跨哪些线程、哪一段被 <span class="code-ref">compile_mutex_</span> 串行锁住，以及执行阶段如何受 <span class="code-ref">run_mutex_</span>、外部 stream 和设备资源约束。</p>
+      </div>
+    </div>
+
+    <div class="tabs" id="flowTabs">
+      <button class="tab-btn active" data-flow="cold">场景 1：首次冷编译（Guard Miss → Compile + Load）</button>
+      <button class="tab-btn" data-flow="fork">场景 2：另一槽位首次命中（Guard Hit → 懒 Fork + Load）</button>
+      <button class="tab-btn" data-flow="hot">场景 3：稳态热命中（编译锁外执行，并行受约束）</button>
+    </div>
+
+    <div id="flowContent"></div>
+
+    <div class="flow-note">
+      <strong>与 noaf（非 AutoFuse）线程模型的主要区别：</strong>
+      JIT 路径直接由 <span class="code-ref">jit_exe_thread_pool_</span> 工作线程（或同步 API 调用线程）调用 <span class="code-ref">graph_manager_.ExecuteGraphWithStreamAsync</span> 执行模型，<strong>绕过了</strong> noaf 在线异步路径的 <span class="code-ref">GraphManager::prerun_thread_v2_</span> 和 <span class="code-ref">ModelExecutor::run_thread_</span>。
+    </div>
+  </section>
+
+  <!-- Section 4: Interactive Resource Simulator -->
+  <section class="section" id="sec-sim">
+    <div class="section-head">
+      <div>
+        <h2><span class="step-tag">04</span>数量关系与内存放大模拟器</h2>
+        <p class="section-desc">对比固定 executor/GEP 集合全命中的满载估算与缓存 churn 下的累计生命周期；所有内存数值均为示例输入，不代表真实模型、硬件规格或部署阈值。</p>
+      </div>
+    </div>
+
+    <div class="sim-layout">
+      <div class="sim-controls">
+        <div>
+          <div style="font-size:12px;font-weight:700;color:var(--subtle);margin-bottom:6px;">一键场景预设</div>
+          <div class="preset-row">
+            <button class="preset-btn" data-preset="serial">抽象串行场景</button>
+            <button class="preset-btn" data-preset="low">抽象低并发场景</button>
+            <button class="preset-btn" data-preset="high">抽象高并发场景</button>
+            <button class="preset-btn" data-preset="churn">缓存轮转示例（累计 12）</button>
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <label><span>AddGraph 次数 N_exec（槽位数）</span><span class="num" id="lblNExec">6</span></label>
+          <input type="range" id="rngNExec" min="1" max="8" value="6">
+          <div class="slider-hint">UI 仅演示 1~8；实现允许 N_exec &gt; 8，8 是默认工作线程目标上限而非槽位上限</div>
+        </div>
+
+        <div class="slider-group">
+          <label><span>实际活跃并命中的槽位数 K</span><span class="num" id="lblActive">6</span></label>
+          <input type="range" id="rngActive" min="1" max="8" value="6">
+          <div class="slider-hint">示意每个累计 GEP 都命中的不同 executor 数 K；仅用于固定子集全命中估算，不模拟真实 LIFO 请求序列</div>
+        </div>
+
+        <div class="slider-group">
+          <label><span>累计产生的 Guard 变体数 N_gep</span><span class="num" id="lblNGep">4</span></label>
+          <input type="range" id="rngNGep" min="1" max="12" value="4">
+          <div class="slider-hint">单 EP 单次缓存驻留上限为 10；实际淘汰按 priority，不按 GEP 小编号</div>
+        </div>
+
+        <div class="slider-group">
+          <label><span>单份设备权重 W (GB，示例输入)</span><span class="num" id="lblWeight">2.5 GB</span></label>
+          <input type="range" id="rngWeight" min="0.5" max="8" step="0.5" value="2.5">
+          <div class="slider-hint">仅用于未复用外部权重内存的简化估算，不含 workspace、激活值与框架开销</div>
+        </div>
+
+        <div class="slider-group">
+          <label><span>单份源编译产物 Host 驻留 H (GB，示例输入)</span><span class="num" id="lblHostWeight">1.5 GB</span></label>
+          <input type="range" id="rngHostWeight" min="0" max="8" step="0.5" value="1.5">
+          <div class="slider-hint">H 应包含实际可归属的编译产物与共享权重缓冲，并与 W 独立；Fork 壳、框架开销和临时峰值另计，不能统一记为 W 或 2W</div>
+        </div>
+      </div>
+
+      <div class="sim-outputs">
+        <div class="sim-metrics" id="simMetrics"></div>
+
+        <div class="bar-panel">
+          <div class="bar-row">
+            <div class="bar-head"><span>累计生命周期设备权重估算（示例对照预算 64 GB，非硬件规格）</span><span id="barHbmTxt">-</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barHbm"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-head"><span>累计编译态 Host 估算（示例对照预算 64 GB，非 cgroup 承诺）</span><span id="barHostTxt">-</span></div>
+            <div class="bar-track"><div class="bar-fill" id="barHost"></div></div>
+          </div>
+          <div style="font-size:11.5px;color:var(--subtle);">注：64 GB 只是演示分母，颜色分级也不是 OOM 阈值。条形最多画到 100%，文本始终显示未截断的真实百分比；实际 RSS/HBM 需叠加其他编译产物、框架、workspace 与驱动开销。</div>
+        </div>
+
+        <div class="sim-matrix">
+          <div class="sim-matrix-title">
+            <span>(JitExecutor, GEP) 累计组合示意（非真实调度或淘汰复现）</span>
+            <span class="legend-inline">
+              <span><i class="legend-dot" style="background:#dbeafe;border:1px solid #93c5fd"></i>累计 Compile+Load</span>
+              <span><i class="legend-dot" style="background:#fef3c7;border:1px solid #fcd34d"></i>累计懒 Fork+Load</span>
+              <span><i class="legend-dot" style="background:#f1f5f9;border:1px solid #cbd5e1"></i>未命中（0 份）</span>
+            </span>
+          </div>
+          <div class="slider-hint" style="margin-bottom:8px;">矩阵展示累计生命周期，不是某一时刻的缓存内容；Exec 0 仅示意源编译槽位。未输入请求序列和 priority，故不指定被淘汰的 GEP 编号，也不宣称复现淘汰算法。</div>
+          <div class="matrix-grid" id="simMatrix"></div>
+        </div>
+
+        <div class="sim-alert" id="simAlert"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Master Reference Table -->
+  <section class="section" id="sec-table">
+    <div class="section-head">
+      <div>
+        <h2><span class="step-tag">05</span>9 大核心概念速查表（基线 7137268ac）</h2>
+        <p class="section-desc">类名、基数、源码位置与销毁时机按公开源码快照 7137268ac 整理；行号仅服务于该基线定位，后续版本请按符号名复核。</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th style="width:130px;">概念</th>
+            <th style="width:120px;">基数 / 粒度</th>
+            <th style="width:210px;">关键 C++ 类 / 变量</th>
+            <th style="width:240px;">核心源码位置</th>
+            <th>持有资源与职责</th>
+            <th style="width:165px;">销毁 / 释放时机</th>
+          </tr>
+        </thead>
+        <tbody id="refTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="footer">
+    GE AutoFuse / JIT 执行器源码映射视图 · 基线 7137268ac · 100% 离线单文件 · 零外部依赖
+  </footer>
+</main>
+
+<script>
+const NODE_DATA = {
+  process: {
+    badge: 'Process · 进程级管理',
+    badgeBg: '#e2e8f0', badgeColor: '#1e293b',
+    title: '进程级管理与资源入口',
+    cls: 'SessionManager / ModelManager / MemManager / VarManagerPool',
+    role: '这些对象承担不同作用域的管理职责。涉及 Variable 管理时，进程单例是 VarManagerPool::Instance()，它按 session_id 管理 VarManager；不能把 VarManager 本身写成进程单例。',
+    owns: [
+      'ModelManager：全局 model_id → HybridDavinciModel / DavinciModel',
+      'MemManager：设备 HBM 与内存池底座',
+      'VarManagerPool：进程单例；VarManager 按 session 区分',
+      'Host/HBM 可用量由实际部署环境决定'
+    ],
+    source: 'runtime/v1/graph/load/model_manager/model_manager.cc · base/graph/manager/graph_var_manager.h:531-546',
+    life: '各管理对象按自身作用域创建和销毁；VarManagerPool 随进程生命周期存在。',
+    tip: '资源评估必须基于实际设备、进程与容器限制，不能套用固定容量数字。'
+  },
+  process_hw: {
+    badge: 'Hardware · 物理资源',
+    badgeBg: '#f1f5f9', badgeColor: '#334155',
+    title: '物理资源池 (HBM / Host RAM)',
+    cls: 'NPU HBM & 实际部署环境的 Host 内存限制',
+    role: '限制进程内可同时驻留的编译态产物与运行态模型总量；具体上限来自硬件和部署配置。',
+    owns: [
+      'Host RAM：按实际编译产物、共享权重缓冲和临时编译缓冲估算',
+      'Device HBM：未复用外部权重内存时，按 loaded 实例的实际权重需求与 workspace 估算'
+    ],
+    source: 'runtime/v2/kernel/memory/sink_weight_assigner.cc:78-101',
+    life: '操作系统与 NPU 驱动按各自资源生命周期管理。',
+    tip: '资源不足可能表现为分配失败或进程被系统终止；具体错误、信号和退出码取决于环境，不能预设为某个固定结果。'
+  },
+  session: {
+    badge: 'Session · 会话层',
+    badgeBg: '#dbeafe', badgeColor: '#1d4ed8',
+    title: 'InnerSession 与 UserGraphsManager',
+    cls: 'InnerSession / UserGraphsManager / CompileContext',
+    role: '每个 GE Session 持有一套 GraphManager、ModelExecutor 与 UserGraphsManager；后者把 AutoFuse/JIT 图路由到 UserGraphControl，把直通图路由到 GraphManager。',
+    owns: [
+      'ids_to_user_graph_ctrl_：user_graph_id → UserGraphControl',
+      'user_to_inner_graph_id_ / inner_to_user_graph_id_：ID 映射',
+      'compile_context_：封装 Compile / Fork / Load 调用到 GraphManager'
+    ],
+    source: 'api/session/session/inner_session.h · api/session/jit_execution/user_graphs_manager.cc',
+    life: '随 Session 创建与 Finalize 销毁。',
+    tip: '同一 user_graph_id 重复 AddGraph 时，JIT 分支调用 AddGraphInstance() 扩槽位；noaf 分支仅递增 GraphNode::load_count_。'
+  },
+  ugc: {
+    badge: 'Controller · 控制器',
+    badgeBg: '#dbeafe', badgeColor: '#1e3a8a',
+    title: 'UserGraphControl',
+    cls: 'ge::UserGraphControl (1 per user_graph_id)',
+    role: '某张用户图在 JIT 模式下的总控中心，所有并发槽位 JitExecutor 都共享它的锁、队列、编译图模板和缓存。',
+    owns: [
+      'order_ (ExecutionOrder)：包含切分后的 1..K 个 ExecutionPoint',
+      'compile_mutex_：所有 JitExecutor 共享的编译/缓存/加载排他锁',
+      'executions_：异步请求队列 + exe_cv_ 条件变量',
+      'user_graph_exe_thread_ (1 条) + jit_exe_thread_pool_（默认目标 min(N_exec, 8)，单线程配置可为 1）',
+      'jit_executor_pool_：JitExecutor 池 (LIFO std::stack)',
+      'cmc_ (CompiledModelCache)：离线编译缓存'
+    ],
+    source: 'api/session/jit_execution/user_graph_ctrl.h:35,58-151',
+    life: '首次 AddGraph(user_graph_id) 创建，RemoveGraph / Session Finalize 时析构。',
+    tip: 'compile_mutex_ 目前包住了 Compile、Fork 和 LoadModelOnline 全流程；多路 Guard miss 会在该锁上串行排队。'
+  },
+  ep: {
+    badge: 'Graph · L2 切图模板',
+    badgeBg: '#ede9fe', badgeColor: '#5b21b6',
+    title: 'ExecutionPoint (EP)',
+    cls: 'ge::ExecutionPoint',
+    role: 'ExecutionOrder 中的一个切图节点，持有 sliced_graph_ 模板和该位置对应的 GuardCheckCache；模板通常不直接执行。',
+    owns: [
+      'sliced_graph_：L2 模板图（通常不直接执行）',
+      'remaining_graph_：剩余未切子图（IsLast() 判空）',
+      'models_ (GuardCheckCache)：最多缓存 MAX_GUARD_CACHE_COUNT = 10 个 GEP',
+      'sliced_need_host_idxs_ / remaining_need_host_idxs_'
+    ],
+    source: 'api/session/jit_execution/exe_points/execution_point.h:26-97',
+    life: '随 UserGraphControl 的 ExecutionOrder 创建与销毁。',
+    tip: '缓存满时按 priority 的 min_element 选择淘汰对象，不是按小编号。RemoveItem() 卸载 Guard SO，随后 pop_back 析构 GEP 并释放其部分 Host 引用；该过程不调用 RemoveGraph/UnloadModel，GraphNode/Model 可由后续显式清理或 Session Finalize 释放。'
+  },
+  gep: {
+    badge: 'GEP · GuardedExecutionPoint',
+    badgeBg: '#ede9fe', badgeColor: '#4c1d95',
+    title: 'GEP (GuardedExecutionPoint)',
+    cls: 'ge::GuardedExecutionPoint',
+    role: '某个 EP 在一组特定 Guard 约束下的特化编译单元，是编译态复用和运行态 Fork 的枢纽对象。',
+    owns: [
+      'matcher_ (GuardCheckFuncCaller)：对应的 Guard SO 函数句柄',
+      'compiled_graph_：编译后的 ComputeGraph',
+      'compiled_graph_id_：首个编译该 GEP 生成的 inner_ge_graph_id',
+      'forked_graph_ids_：其他槽位按需 Fork 出的 inner_ge_graph_id 列表',
+      'priority_ (std::atomic<uint32_t>)：命中次数热度计数'
+    ],
+    source: 'api/session/jit_execution/exe_points/guarded_execution_point.h:42-83',
+    life: 'Guard miss 时由 FindOrCreateGuarded 创建并挂入 GuardCheckCache；淘汰时 RemoveItem 并析构。',
+    tip: '一个源 GEP 对应一组编译产物；Fork 会新建 GeRootModel 壳并共享内部 GeModel/weights_buffer_。固定 executor 子集全部命中同一 GEP 时才形成对应满载组合，缓存 churn 的累计数量不受单次驻留上限约束。'
+  },
+  guard: {
+    badge: 'Guard · 动态校验 SO',
+    badgeBg: '#f5f3ff', badgeColor: '#6d28d9',
+    title: 'Guard（运行时输入校验条件）',
+    cls: 'GuardCodegen / GuardCheckFuncCaller',
+    role: '记录符号推导期间依赖的布尔约束（来自 ShapeEnvAttr），通过 g++ 编译成独立 .so，用 memfd_create + dlopen 加载为 C 函数指针。',
+    owns: [
+      'symbol_check_infos_ / symbol_assert_infos_（编译期约束）',
+      'so_handle_ / file_handle_ / GuardCheckFunc 指针（运行态）'
+    ],
+    source: 'compiler/graph/optimize/symbolic/codegen/guard_codegen.cc · guarded_execution_point.h',
+    life: '随 GEP 编译生成；GEP 被淘汰时 RemoveItem() 卸载 Guard SO，随后 GEP 析构释放其余自有引用。',
+    tip: 'Guard 越细（例如把非 1 的普通动态值也写死为等值约束），GEP 数量就越容易爆炸，进而放大 Host/HBM 与编译阻塞。'
+  },
+  disp_thread: {
+    badge: 'Thread · 调度线程',
+    badgeBg: '#ccfbf1', badgeColor: '#134e4a',
+    title: 'user_graph_exe_thread_（每图 1 条）',
+    cls: 'std::thread user_graph_exe_thread_',
+    role: '专职异步调度循环 ExecuteUserGraph()：阻塞等待「队列有任务 AND 有空闲 JitExecutor」，弹出任务和栈顶 executor 后提交给线程池。',
+    owns: [
+      '仅执行出队与分发逻辑，不直接执行编译或 NPU 算子'
+    ],
+    source: 'api/session/jit_execution/user_graph_ctrl.cc:507-566',
+    life: 'UserGraphControl 构造时启动，Finalize() 时唤醒并 join。',
+    tip: '配合 JitExecutorPool 的 LIFO 栈特性，低调度压力下请求往往复用刚归还的栈顶 executor；实际命中组合取决于请求序列，不能仅按并发级别推断。'
+  },
+  worker_pool: {
+    badge: 'Thread · 工作线程池',
+    badgeBg: '#ccfbf1', badgeColor: '#0f766e',
+    title: 'jit_exe_thread_pool_（默认目标 ≤8）',
+    cls: 'ThreadPool("jit_exe", 1U, true) → GrowTo(min(N_exec, 8))',
+    role: '默认配置且线程创建成功时，目标为 1 条调度线程加 min(N_exec, 8) 条工作线程；MULTI_THREAD_COMPILE=0 时工作线程保持为 1。工作线程执行 JitExecutor::RunWithCallback()，在 compile_mutex_ 内匹配/编译/Fork/Load，离开该锁后发起执行并同步流。',
+    owns: [
+      '每个任务执行完通过 ScopeGuard 归还 JitExecutor 并扣减 in_flight_tasks_',
+      '实际工作线程数以配置和线程创建结果为准；N_exec 槽位数不受 8 限制'
+    ],
+    source: 'api/session/jit_execution/user_graph_ctrl.h:35,58-80 · user_graph_ctrl.cc:252-259,507-566 · base/common/thread_pool/thread_pool.cc:27-52,75-88',
+    life: '随 UserGraphControl 创建，按 AddGraphInstance 扩容；创建失败或单线程配置可低于默认目标。',
+    tip: '若用户调用同步 API（RunGraph / ExecuteGraphWithStreamAsync），会直接在调用线程借用空闲 JitExecutor，不经过此线程池。'
+  },
+  jit_exec: {
+    badge: 'JitExecutor · Instance 含义 A',
+    badgeBg: '#ccfbf1', badgeColor: '#115e59',
+    title: 'JitExecutor 与 JitExecutorPool',
+    cls: 'ge::JitExecutor / ge::JitExecutorPool',
+    role: '【Instance 含义 A：执行槽位】每对同一 user_graph_id 调用一次 AddGraph 就新增一个 JitExecutor，放入 LIFO std::stack 中供并发调度；槽位数 N_exec 可以超过 8。',
+    owns: [
+      'stream_：独占的 NPU 执行流（默认新建）',
+      'device_allocator_：独占的设备内存池',
+      'geps_to_inner_ge_graph_id_：本槽位见过的 GEP → instance_id 私有映射',
+      'guarded_execution_cache_：按 EP 缓存上次命中的 FastPath 入口',
+      'compiled_ge_graph_id_：由本槽位触发首编的 graph_id 列表'
+    ],
+    source: 'api/session/jit_execution/jit_executor.h:81-147 · user_graph_ctrl.cc:72-109',
+    life: 'AddGraphInstance() 创建，UserGraphControl::Finalize() 时逐一销毁。',
+    tip: '池化调度把一个 JitExecutor 作为单请求槽位；可通过多个槽位提高并发，但实际并行度还受 GraphNode::run_mutex_、同一实例执行状态、外部 stream、运行时与设备资源约束，不能概括为完全无锁或多流必然真并行。'
+  },
+  gm: {
+    badge: 'Graph · L3 注册表',
+    badgeBg: '#f1f5f9', badgeColor: '#334155',
+    title: 'GraphManager::graph_map_',
+    cls: 'GraphManager (inner_ge_graph_id → GraphNode)',
+    role: '管理所有 L3 内部计算图节点。Compile 写入含源 GeRootModel 的 GraphNode；Fork 创建新 GraphNode，并通过 GeRootModel::Fork() 新建 Root 壳，共享内部 GeModel、weights_buffer_ 等对象，而不是共享 GeRootModel 指针。',
+    owns: [
+      'graph_map_：inner_ge_graph_id → GraphNode',
+      'GraphNode::load_flag_ / ge_root_model_',
+      'GeRootModel::Fork：复制壳状态并共享 subgraph_instance_name_to_model_ 等内部对象'
+    ],
+    source: 'compiler/graph/manager/graph_manager.cc:5657-5686 · base/graph/manager/graph_manager_utils.cc:167-210 · base/common/model/ge_root_model.cc:809-830',
+    life: '随 Session 创建，RemoveGraph / Finalize 时清理。',
+    tip: '注意区分：GEP 缓存淘汰目前不从 graph_map_ 移除对应的 inner_ge_graph_id。'
+  },
+  instance_id: {
+    badge: 'Instance · 含义 B',
+    badgeBg: '#fef3c7', badgeColor: '#92400e',
+    title: 'instance_id / inner_ge_graph_id',
+    cls: 'uint32_t instance_id (in JitExecutor::CompileAndLoad)',
+    role: '【Instance 含义 B：内部图/模型实例 ID】每个真正执行过的 (JitExecutor, GEP) 对独占一个 ID，用于向 GraphManager 发起 Load 和 Execute。',
+    owns: [
+      '首个触发该 GEP 的槽位：Compile + Load（不 Fork）',
+      '其他槽位首次命中该 GEP：懒 Fork + Load（生成新 ID）',
+      '同槽位再次命中：直接复用已有 ID（不 Compile/Fork/Load）',
+      '从未命中该 GEP 的槽位：不产生 ID、不加载'
+    ],
+    source: 'api/session/jit_execution/jit_executor.cc:628-682',
+    life: '首次 Compile 或 Fork 时由 GenNewGraphId() 分配；GEP 淘汰本身不卸载对应图/Model。',
+    tip: 'N_gep × N_exec × W 只适用于固定 executor/GEP 集合全命中且未执行图/模型清理的满载估算。缓存 churn 时累计创建量可继续增长，单次缓存驻留与累计生命周期必须分开统计。'
+  },
+  compile_model: {
+    badge: 'Model · 编译态 (Host)',
+    badgeBg: '#fee2e2', badgeColor: '#7f1d1d',
+    title: 'GeRootModel / GeModel（编译态）',
+    cls: 'ge::GeRootModel / ge::GeModel',
+    role: '源 GEP Compile 产出对应编译产物。Fork 不是共享 GeRootModel 指针，而是新建 GeRootModel 壳，共享内部 GeModel、weights_buffer_ 等对象，因此通常无需为每次 Fork 重拷整份 Host 权重。',
+    owns: [
+      'weights_buffer_：Host 占用按实际共享权重缓冲估算，不统一记为 1W/GEP',
+      '其他图对象、算子编译产物和临时缓冲也应计入；编译峰值需实测，不统一记为 +2W'
+    ],
+    source: 'compiler/graph/build/model_builder.cc:818-903 · runtime/v2/lowering/model_converter.cc:237-299 · base/common/model/ge_root_model.cc:809-830',
+    life: '源 GraphNode 与共享内部对象按引用和图生命周期存活；GEP 淘汰会释放 GEP 持有的部分 Host 引用，但不替代 RemoveGraph/Finalize 清理。',
+    tip: 'ModelConverter::InitConstWeights 可用 kDoNothing 零拷贝绑定 weights_buffer_；后续 Fork+Load 仍可能依赖共享缓冲，释放时序必须覆盖这些使用者。'
+  },
+  model_rt: {
+    badge: 'Model · 运行态 (HBM)',
+    badgeBg: '#fee2e2', badgeColor: '#991b1b',
+    title: 'HybridDavinciModel / ModelV2Executor（运行态）',
+    cls: 'hybrid::HybridDavinciModel / gert::ModelV2Executor',
+    role: '每个 loaded instance_id 都会在 ModelManager 中独立注册 1 个 model_id，持有 Lowering 出的 L4 ExecuteGraph（kInit/kMain/kDeInit）。',
+    owns: [
+      '未提供有效 outer_weight_mem 或容量不足时，GetOrCreateWeightMem 按 required_size 分配',
+      'SinkWeightData 在需要拷贝时执行 H2D；共享外部权重时需另行核算',
+      '本页 W 公式仅用于固定 executor/GEP 集合全命中、未复用外部权重且未清理的估算'
+    ],
+    source: 'runtime/v2/core/model_v2_executor.cc:151-167 · runtime/v2/kernel/memory/sink_weight_assigner.cc:78-101 · runtime/v2/kernel/common_kernel_impl/memory_copy.cc:666-695',
+    life: 'LoadModelOnline 时创建；GEP 淘汰不调用 UnloadModel，显式 UnloadModel/RemoveGraph 或 Session Finalize 可进一步清理。',
+    tip: '设备权重优化需同时考虑重复 H2D、跨流可见性和共享权重释放时序；实际占用以加载选项与运行时测量为准。'
+  }
+};
+
+const FLOW_SCENARIOS = {
+  cold: {
+    bannerBg: '#fef2f2', bannerBorder: '#fca5a5', bannerColor: '#7f1d1d',
+    banner: '场景 1（首次冷编译）：Guard Miss → 在 compile_mutex_ 锁内完整串行执行 Compile + Guard SO 编译 + LoadModelOnline，阻塞其他槽位的匹配/编译。',
+    steps: [
+      ['业务线程', 'action', 'RunGraphAsync 入队 executions_ 并 notify_all(exe_cv_)', '', '', '', ''],
+      ['调度线程', '', 'user_graph_exe_thread_ 唤醒，pop 任务 + LIFO 弹出空槽位 E0，commit 到线程池', '', '', '', ''],
+      ['进锁匹配', '', '', 'action', 'E0 获取共享 compile_mutex_，FindGuarded 未命中 → FindOrCreateGuarded 创建 GEP0', '持有锁', ''],
+      ['编译生成', '', '', 'lock', '拷贝 sliced_graph_ → Compile（生成编译产物，Host 峰值按实际权重缓冲与临时对象估算）+ g++ 编 Guard SO', '长时间持锁', ''],
+      ['首次加载', '', '', 'lock', 'GenNewGraphId → LoadModelOnline；示例未复用外部权重时按需分配 W + H2D（写 geps_to_inner_id_[GEP0]=id0）', '仍持有锁', ''],
+      ['锁外执行', '', '', 'unlock', '释放 compile_mutex_ → SetDevice → ExecuteGraphWithStreamAsync(id0, E0.stream_)', '已解锁', 'NPU Stream E0 执行 + Sync'],
+      ['收尾归还', '', '', 'action', 'D2H 拷贝输出 → 触发业务 callback → BackToIdle(E0) 压回 LIFO 栈顶', '', '']
+    ]
+  },
+  fork: {
+    bannerBg: '#fffbeb', bannerBorder: '#fcd34d', bannerColor: '#78350f',
+    banner: '场景 2（另一槽位首次命中）：高并发把槽位 E1 也调度出来，命中已编译 GEP0，但 E1 的私有 map 里无记录 → 在锁内走懒 Fork + Load；在本页未复用外部权重内存的示例设定下，再次按需分配设备权重 W。',
+    steps: [
+      ['业务线程', 'action', '高并发请求入队，E0 正忙（未归还栈顶）', '', '', '', ''],
+      ['调度线程', '', 'user_graph_exe_thread_ 从 LIFO 栈弹出空闲槽位 E1，commit 到线程池', '', '', '', ''],
+      ['进锁匹配', '', '', 'action', 'E1 拿到 compile_mutex_，FindGuarded 命中 GEP0（priority_++）', '持有锁', ''],
+      ['发现缺失', '', '', 'lock', '查 E1.geps_to_inner_ge_graph_id_ 无 GEP0 → 触发懒 Fork', '持有锁', ''],
+      ['Fork+Load', '', '', 'lock', 'GenNewGraphId(id1) → Fork(id0→id1：新建 GeRootModel 壳，共享内部 GeModel/weights_buffer_) → LoadModelOnline（示例场景再次分配 W + H2D）', '长时间持锁', ''],
+      ['锁外执行', '', '', 'unlock', '释放 compile_mutex_ → ExecuteGraphWithStreamAsync(id1, E1.stream_)', '编译锁外', '不同实例/流可并发，仍受 run_mutex_ 与设备资源约束'],
+      ['收尾归还', '', '', 'action', 'D2H + callback → BackToIdle(E1) 压回栈顶', '', '']
+    ]
+  },
+  hot: {
+    bannerBg: '#f0fdf4', bannerBorder: '#86efac', bannerColor: '#14532d',
+    banner: '场景 3（稳态热命中）：活跃槽位均已完成对应 GEP 的 Load。compile_mutex_ 内仅做 Guard SO 校验与 map 查询，耗时取决于输入和校验实现，不作固定量级承诺；执行虽离开该编译锁，仍受 GraphNode::run_mutex_、同一实例执行状态、外部 stream、运行时与设备资源约束。',
+    steps: [
+      ['业务线程', 'action', '请求入队（或同步 API 直接在调用线程借用空闲槽位）', '', '', '', ''],
+      ['调度线程', '', '弹出空闲槽位 Ei，commit 到 jit_exe_thread_pool_', '', '', '', ''],
+      ['快路径校验', '', '', 'action', '短持 compile_mutex_：GuardCheckFunc 短路校验 → 查 Ei 私有 map 得 instance_id；实际耗时取决于输入与校验实现', '编译锁短持', ''],
+      ['立即解锁', '', '', 'unlock', '释放 compile_mutex_，其他槽位可进入编译锁匹配', '编译锁外', ''],
+      ['受约束的执行', '', '', 'unlock', 'ExecuteGraphWithStreamAsync(instance_id, Ei.stream_) + aclrtSynchronizeStream；调用链还可能获取 run_mutex_', '编译锁外', '多流是否真并行取决于实例、外部 stream 与设备资源'],
+      ['收尾归还', '', '', 'action', 'D2H 拷贝输出 → callback → BackToIdle(Ei)（LIFO 下热槽位通常先被复用）', '', '']
+    ]
+  }
+};
+
+const REF_TABLE = [
+  { name: 'Process 进程', pill: 'pill-blue', card: '按对象作用域', cls: 'SessionManager, ModelManager, MemManager, VarManagerPool', src: 'runtime/v1/graph/load/model_manager/model_manager.cc · base/graph/manager/graph_var_manager.h:531-546', desc: '全局维护运行态 model_id 表与物理内存池；VarManagerPool 是进程单例并按 session 管理 VarManager。资源上限取决于实际部署。', life: '按各对象作用域销毁' },
+  { name: 'Session', pill: 'pill-blue', card: '1..N / 进程', cls: 'InnerSession, UserGraphsManager, CompileContext', src: 'api/session/session/inner_session.h · user_graphs_manager.cc', desc: '隔离不同会话的 GraphManager 与 UserGraphControl；负责把 JIT 图与直通图分流。', life: 'Session Finalize' },
+  { name: 'Thread 线程', pill: 'pill-teal', card: '默认目标 1 + min(N_exec, 8)', cls: 'user_graph_exe_thread_, jit_exe_thread_pool_', src: 'api/session/jit_execution/user_graph_ctrl.h:35,58-80 · .cc:252-259,507-566', desc: '默认配置且创建成功时为 1 条调度线程加 min(N_exec, 8) 条工作线程；MULTI_THREAD_COMPILE=0 工作线程可为 1，N_exec 槽位可超过 8。', life: 'UserGraphControl Finalize' },
+  { name: 'JitExecutor', pill: 'pill-teal', card: 'N_exec / UserGraph（可 >8）', cls: 'JitExecutor, JitExecutorPool (LIFO std::stack)', src: 'api/session/jit_execution/jit_executor.h:81-147', desc: '【Instance 含义 A】执行槽位。独占 stream_、device_allocator_ 与私有 map geps_to_inner_ge_graph_id_；实际并行受运行锁和外部 stream 等约束。', life: 'UserGraphControl Finalize' },
+  { name: 'Instance (图实例)', pill: 'pill-amber', card: '固定 GEP 上 1..N_exec（懒创建）', cls: 'uint32_t instance_id (inner_ge_graph_id)', src: 'api/session/jit_execution/jit_executor.cc:628-682', desc: '【Instance 含义 B】每个实际命中的 (JitExecutor, GEP) 对独占一个 ID：首次 Compile+Load，其余懒 Fork+Load；churn 累计另计。', life: '淘汰不自动卸载；显式清理或 Finalize' },
+  { name: 'GEP', pill: 'pill-purple', card: '单次缓存 ≤10 / EP', cls: 'GuardedExecutionPoint, GuardCheckCache', src: 'api/session/jit_execution/exe_points/guard_cache.cc:93-129 · guarded_execution_point.h:42-83', desc: '特化容器：打包 Guard 匹配器、compiled_graph_、源 graph_id、forked_ids 与原子 priority_；淘汰按 priority min_element。', life: '卸 Guard SO 并析构 GEP；不 RemoveGraph/UnloadModel' },
+  { name: 'Guard', pill: 'pill-purple', card: '1 / GEP', cls: 'GuardCodegen, GuardCheckFuncCaller', src: 'compiler/graph/optimize/symbolic/codegen/guard_codegen.cc', desc: 'ShapeEnvAttr 布尔约束编译成 .so（memfd+dlopen），运行态短路校验输入 shape/值。', life: 'GEP RemoveItem() 时 dlclose/close' },
+  { name: 'Graph (4 层)', pill: 'pill-blue', card: 'user → sliced → inner → RT2', cls: 'Graph, ComputeGraph, GraphNode, ExecuteGraph', src: 'execution_point.h · graph_manager_utils.cc:167-210 · ge_root_model.cc:809-830', desc: 'L1 用户输入图 → L2 EP 模板（通常不直接执行）→ L3 GraphNode（Fork 新建 GeRootModel 壳并共享内部对象）→ L4 RT2 执行图。', life: '随所属层各自销毁' },
+  { name: 'Model (两态)', pill: 'pill-red', card: '源编译产物/GEP · 运行态/loaded id', cls: 'GeRootModel/GeModel · HybridDavinciModel/ModelV2Executor', src: 'model_builder.cc:818-903 · model_v2_executor.cc:151-167 · sink_weight_assigner.cc:78-101', desc: 'Fork 新建 Root 壳并共享内部 GeModel/weights_buffer_；Host 按实际产物与权重估算。未复用外部权重内存时，运行态按需分配设备权重。', life: 'GEP 淘汰不卸 Model；UnloadModel/Finalize 可清理' }
+];
+
+// Inspector rendering
+const inspectorEl = document.getElementById('inspectorPanel');
+function renderInspector(id) {
+  const d = NODE_DATA[id] || NODE_DATA.gep;
+  inspectorEl.innerHTML = `
+    <span class="inspector-badge" style="background:${d.badgeBg};color:${d.badgeColor}">${d.badge}</span>
+    <h3>${d.title}</h3>
+    <div class="inspector-sub">${d.cls}</div>
+    <div class="inspector-row">
+      <div class="inspector-label">核心职责</div>
+      <div class="inspector-text">${d.role}</div>
+    </div>
+    <div class="inspector-row">
+      <div class="inspector-label">关键持有 / 关系</div>
+      <ul class="inspector-list">${d.owns.map(x => `<li>${x}</li>`).join('')}</ul>
+    </div>
+    <div class="inspector-row">
+      <div class="inspector-label">源码位置</div>
+      <div class="code-ref" style="display:inline-block;word-break:break-all;">${d.source}</div>
+    </div>
+    <div class="inspector-row">
+      <div class="inspector-label">生命周期</div>
+      <div class="inspector-text">${d.life}</div>
+    </div>
+    <div class="inspector-tip"><strong>⚠ 关键注意：</strong>${d.tip}</div>
+  `;
+}
+
+// Node click & filter chips
+const nodeEls = Array.from(document.querySelectorAll('.node-box'));
+const edgeEls = Array.from(document.querySelectorAll('.edge-group'));
+const chipEls = Array.from(document.querySelectorAll('#filterChips .chip'));
+
+function selectNode(id) {
+  nodeEls.forEach(n => n.classList.toggle('selected', n.dataset.id === id));
+  edgeEls.forEach(e => {
+    const list = (e.dataset.nodes || '').split(/\s+/);
+    const hit = list.includes(id);
+    e.classList.toggle('highlighted', hit);
+    e.classList.toggle('dimmed', !hit);
+  });
+  nodeEls.forEach(n => {
+    if (n.dataset.id === id) {
+      n.classList.remove('dimmed');
+      return;
+    }
+    const connected = edgeEls.some(e => {
+      const list = (e.dataset.nodes || '').split(/\s+/);
+      return list.includes(id) && list.includes(n.dataset.id);
+    });
+    n.classList.toggle('dimmed', !connected);
+  });
+  renderInspector(id);
+}
+
+function applyFilter(filter) {
+  chipEls.forEach(c => c.classList.toggle('active', c.dataset.filter === filter));
+  nodeEls.forEach(n => n.classList.remove('selected'));
+  if (filter === 'all') {
+    nodeEls.forEach(n => n.classList.remove('dimmed'));
+    edgeEls.forEach(e => { e.classList.remove('dimmed', 'highlighted'); });
+    renderInspector('instance_id');
+    return;
+  }
+  const activeIds = new Set();
+  nodeEls.forEach(n => {
+    const tags = (n.dataset.tags || '').split(/\s+/);
+    const match = tags.includes(filter);
+    n.classList.toggle('dimmed', !match);
+    if (match) activeIds.add(n.dataset.id);
+  });
+  edgeEls.forEach(e => {
+    const list = (e.dataset.nodes || '').split(/\s+/);
+    const match = list.some(x => activeIds.has(x));
+    e.classList.toggle('dimmed', !match);
+    e.classList.toggle('highlighted', match);
+  });
+  const firstId = Array.from(activeIds)[0];
+  if (firstId) renderInspector(firstId);
+}
+
+nodeEls.forEach(n => n.addEventListener('click', () => {
+  chipEls.forEach(c => c.classList.remove('active'));
+  selectNode(n.dataset.id);
+}));
+chipEls.forEach(c => c.addEventListener('click', () => applyFilter(c.dataset.filter)));
+
+// Flow tabs
+const flowTabs = Array.from(document.querySelectorAll('#flowTabs .tab-btn'));
+const flowContent = document.getElementById('flowContent');
+function renderFlow(key) {
+  flowTabs.forEach(b => b.classList.toggle('active', b.dataset.flow === key));
+  const f = FLOW_SCENARIOS[key];
+  const rowsHtml = f.steps.map((s, idx) => {
+    const [phase, cls, desc, lockCls, lockDesc, lockBadge, npu] = s;
+    const isThreadPhase = !lockDesc && !npu;
+    const card = (text, style) => text ? `<div class="swim-card ${style || ''}">${text}</div>` : '<span style="color:#cbd5e1;">—</span>';
+    return `
+      <tr>
+        <td style="font-weight:700;color:#334155;"><span class="swim-step-num">${idx + 1}</span>${phase}</td>
+        <td>${phase === '业务线程' ? card(desc, 'action') : '<span style="color:#cbd5e1;">—</span>'}</td>
+        <td>${phase === '调度线程' ? card(desc, 'action') : '<span style="color:#cbd5e1;">—</span>'}</td>
+        <td>${!isThreadPhase ? card(lockDesc, lockCls) : '<span style="color:#cbd5e1;">—</span>'}</td>
+        <td style="text-align:center;">${lockBadge ? `<span class="pill ${lockBadge.includes('编译锁外') || lockBadge.includes('解锁') ? 'pill-green' : lockBadge.includes('短持') ? 'pill-teal' : 'pill-red'}">${lockBadge}</span>` : '<span style="color:#cbd5e1;">—</span>'}</td>
+        <td>${npu ? card(npu, 'npu') : '<span style="color:#cbd5e1;">—</span>'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  flowContent.innerHTML = `
+    <div class="flow-banner" style="background:${f.bannerBg};border-color:${f.bannerBorder};color:${f.bannerColor};">${f.banner}</div>
+    <div class="swimlane-grid">
+      <table class="swim-table">
+        <thead>
+          <tr>
+            <th style="width:120px;">步骤</th>
+            <th style="width:160px;">业务调用线程</th>
+            <th style="width:170px;">user_graph_exe_thread_</th>
+            <th>jit_exe_thread_pool_ 工作线程</th>
+            <th style="width:105px;">compile_mutex_</th>
+            <th style="width:140px;">NPU Stream</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+flowTabs.forEach(b => b.addEventListener('click', () => renderFlow(b.dataset.flow)));
+
+// Simulator
+const rngNExec = document.getElementById('rngNExec');
+const rngActive = document.getElementById('rngActive');
+const rngNGep = document.getElementById('rngNGep');
+const rngWeight = document.getElementById('rngWeight');
+const rngHostWeight = document.getElementById('rngHostWeight');
+const DEMO_BUDGET_GB = 64; // 仅作演示分母，不代表硬件、cgroup 或 OOM 阈值。
+
+function fmtGb(v) { return v.toFixed(1).replace(/\.0$/, '') + ' GB'; }
+
+function updateSim() {
+  const nExec = parseInt(rngNExec.value, 10);
+  if (parseInt(rngActive.value, 10) > nExec) rngActive.value = String(nExec);
+  rngActive.max = String(nExec);
+  const kActive = parseInt(rngActive.value, 10);
+  const nGep = parseInt(rngNGep.value, 10);
+  const w = parseFloat(rngWeight.value);
+  const h = parseFloat(rngHostWeight.value);
+
+  document.getElementById('lblNExec').textContent = nExec;
+  document.getElementById('lblActive').textContent = kActive;
+  document.getElementById('lblNGep').textContent = nGep;
+  document.getElementById('lblWeight').textContent = fmtGb(w);
+  document.getElementById('lblHostWeight').textContent = fmtGb(h);
+
+  const workerTarget = Math.min(nExec, 8);
+  const residentGeps = Math.min(nGep, 10);
+  const evicted = Math.max(0, nGep - 10);
+  const totalInstances = nGep * kActive;
+  const compileCount = nGep;
+  const forkCount = nGep * (kActive - 1);
+  const cachedSetHbmWeight = residentGeps * kActive * w;
+  const hbmWeight = totalInstances * w;
+  const hostWeight = nGep * h;
+  const hbmPct = (hbmWeight / DEMO_BUDGET_GB) * 100;
+  const hostPct = (hostWeight / DEMO_BUDGET_GB) * 100;
+  // 颜色仅表示相对演示预算的水位，不是生产环境或 OOM 阈值。
+  const levelFor = pct => pct >= 100 ? 'danger' : pct >= 75 ? 'warn' : 'ok';
+  const colorFor = (pct, normal) => pct >= 100 ? '#dc2626' : pct >= 75 ? '#d97706' : normal;
+  const hbmCls = levelFor(hbmPct);
+  const hostCls = levelFor(hostPct);
+
+  document.getElementById('simMetrics').innerHTML = `
+    <div class="metric-box">
+      <div class="metric-title">JitExecutor / 默认工作目标</div>
+      <div class="metric-value">${nExec} / ${workerTarget}</div>
+      <div class="metric-sub">K = ${kActive}；单线程配置工作线程为 1</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-title">单次缓存驻留 GEP</div>
+      <div class="metric-value">${residentGeps} / 10</div>
+      <div class="metric-sub">累计变体 ${nGep}；按容量估算淘汰 ${evicted} 次，对象由 priority 决定</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-title">累计 loaded instance_id</div>
+      <div class="metric-value">${totalInstances}</div>
+      <div class="metric-sub">${compileCount} 次 Compile + ${forkCount} 次 Fork；固定子集全命中且未清理</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-title">当前缓存集合对应设备权重（满载）</div>
+      <div class="metric-value">${fmtGb(cachedSetHbmWeight)}</div>
+      <div class="metric-sub">${residentGeps} × ${kActive} × ${fmtGb(w)}；不含已淘汰变体的历史组合</div>
+    </div>
+    <div class="metric-box ${hbmCls}">
+      <div class="metric-title">累计生命周期设备权重</div>
+      <div class="metric-value">${fmtGb(hbmWeight)}</div>
+      <div class="metric-sub">${nGep} × ${kActive} × ${fmtGb(w)}；churn 时可继续增长</div>
+    </div>
+    <div class="metric-box ${hostCls}">
+      <div class="metric-title">累计编译态 Host 估算</div>
+      <div class="metric-value">${fmtGb(hostWeight)}</div>
+      <div class="metric-sub">${nGep} × ${fmtGb(h)}；全命中且未清理，Fork 壳、框架与临时峰值另计</div>
+    </div>
+  `;
+
+  const barHbm = document.getElementById('barHbm');
+  const barHost = document.getElementById('barHost');
+  barHbm.style.width = Math.min(100, hbmPct).toFixed(1) + '%';
+  barHbm.style.background = colorFor(hbmPct, '#2563eb');
+  document.getElementById('barHbmTxt').textContent = `${fmtGb(hbmWeight)} / ${DEMO_BUDGET_GB} GB（真实 ${hbmPct.toFixed(1)}%）`;
+
+  barHost.style.width = Math.min(100, hostPct).toFixed(1) + '%';
+  barHost.style.background = colorFor(hostPct, '#0f766e');
+  document.getElementById('barHostTxt').textContent = `${fmtGb(hostWeight)} / ${DEMO_BUDGET_GB} GB（真实 ${hostPct.toFixed(1)}%）`;
+
+  // 累计组合矩阵：不模拟请求序列、priority 或具体淘汰对象。
+  let mHtml = '';
+  mHtml += `<div class="matrix-row"><span class="matrix-label"></span>` +
+    Array.from({ length: nExec }, (_, j) => `<span class="matrix-cell" style="color:#475569;">Exec ${j}</span>`).join('') +
+    `</div>`;
+  const displayGeps = Math.min(nGep, 12);
+  for (let g = 0; g < displayGeps; g++) {
+    let row = `<div class="matrix-row"><span class="matrix-label">GEP ${g}</span>`;
+    for (let j = 0; j < nExec; j++) {
+      if (j === 0) {
+        row += `<span class="matrix-cell cell-compile">Cmp#${g}</span>`;
+      } else if (j < kActive) {
+        row += `<span class="matrix-cell cell-fork">Frk#${g}.${j}</span>`;
+      } else {
+        row += `<span class="matrix-cell cell-idle">未命中</span>`;
+      }
+    }
+    row += '</div>';
+    mHtml += row;
+  }
+  document.getElementById('simMatrix').innerHTML = mHtml;
+
+  const alertEl = document.getElementById('simAlert');
+  if (evicted > 0) {
+    alertEl.className = 'sim-alert warn';
+    alertEl.innerHTML = `<strong>缓存轮转（仅数量示意）：</strong>累计变体 N_gep=${nGep}，单次最多驻留 10 个，按容量推算累计淘汰 ${evicted} 次。真实实现按 priority 的 min_element 选择对象，本模拟没有请求序列，不能指定或复现具体淘汰编号。淘汰会卸载 Guard SO 并析构 GEP、释放其部分 Host 引用，但不调用 RemoveGraph/UnloadModel；累计图与运行态模型可继续增长，后续显式清理或 Session Finalize 可释放。`;
+  } else if (hbmPct >= 100 || hostPct >= 100) {
+    alertEl.className = 'sim-alert danger';
+    alertEl.innerHTML = `<strong>超过示例对照预算：</strong>累计设备权重估算 ${fmtGb(hbmWeight)}，Host 编译态估算 ${fmtGb(hostWeight)}。这里的 ${DEMO_BUDGET_GB} GB 仅为演示分母，超出不等价于真实 OOM；实际结果取决于硬件、部署限制、其他内存占用和清理路径。`;
+  } else if (hbmPct >= 75 || hostPct >= 75) {
+    alertEl.className = 'sim-alert warn';
+    alertEl.innerHTML = `<strong>示例高水位：</strong>占用达到演示预算的 75% 以上，该分级不是生产阈值。若 K 接近 N_exec 或缓存持续 churn，累计组合与权重估算还会增长。`;
+  } else {
+    alertEl.className = 'sim-alert ok';
+    alertEl.innerHTML = `<strong>示例估算未超演示预算：</strong>这不代表实际资源一定充足；还需测量激活值、workspace、其他编译产物、框架与驱动开销，并确认 RemoveGraph/UnloadModel/Finalize 等清理路径。`;
+  }
+}
+
+[rngNExec, rngActive, rngNGep, rngWeight, rngHostWeight].forEach(el => el.addEventListener('input', updateSim));
+
+const PRESETS = {
+  serial: { nExec: 1, active: 1, nGep: 4,  w: 4.0, h: 3.0 },
+  low:    { nExec: 6, active: 3, nGep: 4,  w: 2.5, h: 1.5 },
+  high:   { nExec: 6, active: 6, nGep: 4,  w: 2.5, h: 1.5 },
+  churn:  { nExec: 6, active: 6, nGep: 12, w: 1.5, h: 1.0 }
+};
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const p = PRESETS[btn.dataset.preset];
+    rngNExec.value = p.nExec;
+    rngActive.max = p.nExec;
+    rngActive.value = p.active;
+    rngNGep.value = p.nGep;
+    rngWeight.value = p.w;
+    rngHostWeight.value = p.h;
+    updateSim();
+  });
+});
+
+// Master reference table
+document.getElementById('refTableBody').innerHTML = REF_TABLE.map(r => `
+  <tr>
+    <td><span class="pill ${r.pill}" style="font-size:11.5px;">${r.name}</span></td>
+    <td><strong>${r.card}</strong></td>
+    <td><span class="code-ref" style="word-break:break-word;">${r.cls}</span></td>
+    <td><span class="code-ref" style="word-break:break-all;">${r.src}</span></td>
+    <td>${r.desc}</td>
+    <td>${r.life}</td>
+  </tr>
+`).join('');
+
+// Init default views
+renderInspector('instance_id');
+renderFlow('cold');
+updateSim();
+</script>
+</body>
+</html>
