@@ -556,7 +556,7 @@ thead th {
   <main class="main">
     <header class="hero">
       <h1>GE AutoFuse / 符号化 JIT 代码缺陷、资源模型与性能问题剖析</h1>
-      <div class="note-box"><strong>基线范围</strong>：本文基于 <code>upstream/develop</code>（<code>4a73a5f5a</code>，已合入 PR #7251、#7274、#6943）叠加 <strong>PR #7263（<code>a852fb18f</code>）</strong> 刷新。原历史快照中的修复项均已对齐至主干与 PR #7263，并新增闭环 <code>C-04</code>、局部收敛 <code>M-04</code> 与 <code>P-03</code>。</div>
+      <div class="note-box"><strong>基线范围</strong>：本文基于 <code>upstream/develop</code>（<code>4a73a5f5a</code>，已合入 PR #7251、#7274、#6943）叠加 <strong>PR #7263（<code>7404a88e0</code>）</strong> 刷新。原历史快照中的修复项均已对齐至主干与 PR #7263，并新增闭环 <code>C-04</code>、局部收敛 <code>M-04</code> 与 <code>P-03</code>。</div>
       <div class="hero-meta"><p>文档性质：<strong>当前 <code>develop</code> + PR #7263 基线代码事实与理论机理剖析</strong>。业务相关内容仅按“某业务环境（历史脱敏观测）”或抽象触发条件表述；没有公开证据支持的内容只作机制推演，不宣称客观事故事实，也不作直接事故归因。<br></p><p>阅读约束：保留 25 项结构及有依据的机制分析；影响等级表示在所述触发条件下的潜在严重性，不是任何业务环境的故障统计。文中“已修 / 核心已修”“部分收敛”“未修复”均为当前基线（假设 PR #7263 合入）内的分类。<br></p><p>适用对象：测试工程师、架构设计人员、GE/RT2/AutoFuse 开发人员。</p></div>
       <div class="kpi-grid">
         <button class="kpi" data-filter="all" type="button">
@@ -919,7 +919,7 @@ thead th {
 
 <details open class="defect-card impact-border-low" id="item-G-04"
   data-id="G-04" data-group="G" data-impact="low"
-  data-status="fixed-group" data-text="g-04 [性能瓶颈 · 正确性与热路径已修复] guardcodegen 正确性与 so 内热路径已闭环，仅留外部重复编译 正确性（越界、格式化字符串、未初始化栈读）、geterrormsg 静态表化以及匹配热路径（栈上 graphinputscontext + 短路 checkguards + 栈上小数组）均已在develop + PR #7263 基线修复；仅留调用方 rt_inputs/ge_timestamp 与外部 g++ 无内容寻址复用。 低（正确性与匹配热路径均已修复，仅留重复外部 g++ 属于 p-02 冷编译范畴）。  - 源码定位   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:150-166（graphinputscontext::getgraphinputtensor）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:169-243（collectuniquecheckinfos、gengeterrormsg、gencheckguards、genguardcheckfunc）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:300-350（compileguardcheckfunc）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:43-70（guardcheckfunccaller::match）   - api/session/jit_execution/exe_points/guard_cache.cc:39-96（[guardmiss] 诊断日志）   - runtime/v2/engine/aicore/autofuse_dispatcher/dispatcher_table.cc:79-102（离线首 miss [guardmiss] 事件日志） - 代码实现事实   1. 已修复的正确性、诊断与热路径问题：      - graphinputscontext::getgraphinputtensor（guard_codegen.cc:151）已修正为 if (data_index &gt;= num_inputs_)；      - genguardcheckfunc（guard_codegen.cc:229-243）已改为栈对象 const graphinputscontext context(tensors, num_tensors)、snprintf_s(..., &quot;%s&quot;, err_msg) 并在 reason != nullptr &amp;&amp; reason_size &gt; 0u 时无条件写入失败原因；      - gencheckguards（guard_codegen.cc:205-226）已改为逐条短路返回 false 并记录 failed_idx，消除 so 内部 std::make_unique 与 std::vector&lt;uint8_t&gt; 堆分配；      - gengeterrormsg（guard_codegen.cc:186-203）已改为 static const char const kerrmsgs[] 静态表按 idx 读取；guardcheckfunccaller::match（guarded_execution_point.cc:45,50）已增加 32 槽位栈上 std::array 与 reason 清零。   2. 仍存在的开销：调用方 guardcheckfunccaller::match 仍构造 std::vector&lt;gert::tensor &gt; 与无条件 ge_timestamp_start/end；compileguardcheckfunc（guard_codegen.cc:336）每次编译新 gep 仍通过 system(&quot;g++ -o2 ...&quot;) 调用外部编译器生成独立共享库，没有基于 guard 内容与 source 映射的内容寻址复用。 - 理论机理与后果推导   - 单次 guard so 内匹配已实现零堆分配与首个失败即短路退出；编译期每新增一个 gep 仍需付出一次外部进程启动与 c++ 优化编译开销（归入 p-02 冷编译链路分析）。 - 客观触发条件（供测试推导场景）   - 连续触发多个 guard 集合等价或相近的新 gep 编译，观测外部 g++ 进程调用次数与编译耗时占比。 - 关联耦合与设计约束（供设计/开发识别边界）   - guardcheckfunc 经 memfd_create + dlopen 动态加载，其外部 c abi 签名与 guardcodegen 强耦合。  --- ">
+  data-status="fixed-group" data-text="g-04 [性能瓶颈 · 正确性与热路径已修复] guardcodegen 正确性与 so 内热路径已闭环，仅留外部重复编译 正确性（越界、格式化字符串、未初始化栈读）、geterrormsg 静态表化以及匹配热路径（栈上 graphinputscontext + 短路 checkguards + 循环外复用 input_ptrs）均已在develop + PR #7263 基线修复；仅留调用方 rt_inputs/ge_timestamp 与外部 g++ 无内容寻址复用。 低（正确性与匹配热路径均已修复，仅留重复外部 g++ 属于 p-02 冷编译范畴）。  - 源码定位   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:150-166（graphinputscontext::getgraphinputtensor）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:169-243（collectuniquecheckinfos、gengeterrormsg、gencheckguards、genguardcheckfunc）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:300-350（compileguardcheckfunc）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:46-76（guardcheckfunccaller::match）   - api/session/jit_execution/exe_points/guard_cache.cc:39-103（[guardmiss] 诊断日志）   - runtime/v2/engine/aicore/autofuse_dispatcher/dispatcher_table.cc:79-102（离线首 miss [guardmiss] 事件日志） - 代码实现事实   1. 已修复的正确性、诊断与热路径问题：      - graphinputscontext::getgraphinputtensor（guard_codegen.cc:151）已修正为 if (data_index &gt;= num_inputs_)；      - genguardcheckfunc（guard_codegen.cc:229-243）已改为栈对象 const graphinputscontext context(tensors, num_tensors)、snprintf_s(..., &quot;%s&quot;, err_msg) 并在 reason != nullptr &amp;&amp; reason_size &gt; 0u 时无条件写入失败原因；      - gencheckguards（guard_codegen.cc:205-226）已改为逐条短路返回 false 并记录 failed_idx，消除 so 内部 std::make_unique 与 std::vector&lt;uint8_t&gt; 堆分配；      - gengeterrormsg（guard_codegen.cc:186-203）已改为 static const char const kerrmsgs[] 静态表按 idx 读取；guardcheckfunccaller::match（guarded_execution_point.cc:45,50）已增加 循环外复用 input_ptrs 与 reason 清零。   2. 仍存在的开销：调用方 guardcheckfunccaller::match 仍构造 std::vector&lt;gert::tensor &gt; 与无条件 ge_timestamp_start/end；compileguardcheckfunc（guard_codegen.cc:336）每次编译新 gep 仍通过 system(&quot;g++ -o2 ...&quot;) 调用外部编译器生成独立共享库，没有基于 guard 内容与 source 映射的内容寻址复用。 - 理论机理与后果推导   - 单次 guard so 内匹配已实现零堆分配与首个失败即短路退出；编译期每新增一个 gep 仍需付出一次外部进程启动与 c++ 优化编译开销（归入 p-02 冷编译链路分析）。 - 客观触发条件（供测试推导场景）   - 连续触发多个 guard 集合等价或相近的新 gep 编译，观测外部 g++ 进程调用次数与编译耗时占比。 - 关联耦合与设计约束（供设计/开发识别边界）   - guardcheckfunc 经 memfd_create + dlopen 动态加载，其外部 c abi 签名与 guardcodegen 强耦合。  --- ">
   <summary class="card-summary">
     <span class="card-id">G-04</span>
     <span class="card-title"><code>GuardCodegen</code> 正确性与 SO 内热路径已闭环，仅留外部重复编译</span>
@@ -931,7 +931,7 @@ thead th {
   </summary>
   <div class="card-body">
     <div class="card-tag-line">分类标签：<code>[性能瓶颈 · 正确性与热路径已修复]</code></div>
-    <div class="card-meta-rows"><div class="meta-row"><span class="meta-key">快照状态</span><span class="meta-val">核心已修：正确性（越界、格式化字符串、未初始化栈读）、<code>GetErrorMsg</code> 静态表化以及匹配热路径（栈上 <code>GraphInputsContext</code> + 短路 <code>CheckGuards</code> + 栈上小数组）已在 <code>develop</code> + PR #7263 修复；仅留超限 <code>heap_inputs</code>/<code>GE_TIMESTAMP</code> 与外部 <code>g++</code> 无内容寻址复用。</span></div><div class="meta-row"><span class="meta-key">业务影响（机制推演）</span><span class="meta-val"><strong>低</strong>——本条正确性与 SO 内匹配热路径已修；等价 GuardSet 重复触发外部编译时仍可能增加 <code>P-02</code> 所述冷编译开销。</span></div></div>
+    <div class="card-meta-rows"><div class="meta-row"><span class="meta-key">快照状态</span><span class="meta-val">核心已修：正确性（越界、格式化字符串、未初始化栈读）、<code>GetErrorMsg</code> 静态表化以及匹配热路径（栈上 <code>GraphInputsContext</code> + 短路 <code>CheckGuards</code> + 循环外复用 <code>input_ptrs</code>）已在 <code>develop</code> + PR #7263 修复；仅留单次查找 1 次 <code>input_ptrs</code> 分配/<code>GE_TIMESTAMP</code> 与外部 <code>g++</code> 无内容寻址复用。</span></div><div class="meta-row"><span class="meta-key">业务影响（机制推演）</span><span class="meta-val"><strong>低</strong>——本条正确性与 SO 内匹配热路径已修；等价 GuardSet 重复触发外部编译时仍可能增加 <code>P-02</code> 所述冷编译开销。</span></div></div>
     <div class="card-content"><ul>
 <li><strong>源码定位</strong>
 <ul>
@@ -941,9 +941,9 @@ thead th {
 </li>
 <li><code>compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:300-350</code>（<code>CompileGuardCheckFunc</code>）
 </li>
-<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:43-70</code>（<code>GuardCheckFuncCaller::Match</code>）
+<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:46-76</code>（<code>GuardCheckFuncCaller::Match</code>）
 </li>
-<li><code>api/session/jit_execution/exe_points/guard_cache.cc:39-96</code>（<code>[GuardMiss]</code> 诊断日志）
+<li><code>api/session/jit_execution/exe_points/guard_cache.cc:39-103</code>（<code>[GuardMiss]</code> 诊断日志）
 </li>
 <li><code>runtime/v2/engine/aicore/autofuse_dispatcher/dispatcher_table.cc:79-102</code>（离线首 miss <code>[GuardMiss]</code> 事件日志）
 </li>
@@ -959,11 +959,11 @@ thead th {
 </li>
 <li><code>GenCheckGuards</code>（<code>guard_codegen.cc:205-226</code>）已改为逐条短路返回 <code>false</code> 并记录 <code>failed_idx</code>，消除 SO 内部 <code>std::make_unique</code> 与 <code>std::vector&lt;uint8_t&gt;</code> 堆分配；
 </li>
-<li><code>GenGetErrorMsg</code>（<code>guard_codegen.cc:186-203</code>）已改为 <code>static const char *const kErrMsgs[]</code> 静态表按 <code>idx</code> 读取；<code>GuardCheckFuncCaller::Match</code>（<code>guarded_execution_point.cc:43-66</code>）已改为 32 槽位栈上 <code>std::array</code>（仅超限时使用堆 <code>std::vector</code>）与 <code>reason</code> 清零。
+<li><code>GenGetErrorMsg</code>（<code>guard_codegen.cc:186-203</code>）已改为 <code>static const char *const kErrMsgs[]</code> 静态表按 <code>idx</code> 读取；<code>GuardCheckFuncCaller::Match</code>（<code>guarded_execution_point.cc:46-76</code>）已改为 <code>std::vector&lt;gert::Tensor *&gt;</code> 重载与 <code>reason</code> 清零；<code>FindGuardedExecutionPoint</code>（<code>guard_cache.cc:45-54</code>）已将 <code>input_ptrs</code> 构造提升到循环外复用（避免遍历缓存时重复转换与分配）。
 </li>
 </ul>
 </li>
-<li><strong>仍存在的开销</strong>：调用方 <code>GuardCheckFuncCaller::Match</code> 超过 32 个输入时仍会分配堆 <code>std::vector&lt;gert::Tensor *&gt;</code>，且保留无条件 <code>GE_TIMESTAMP_START/END</code>；<code>CompileGuardCheckFunc</code>（<code>guard_codegen.cc:336</code>）每次编译新 GEP 仍通过 <code>system("g++ -O2 ...")</code> 调用外部编译器生成独立共享库，没有基于 Guard 内容与 Source 映射的内容寻址复用。
+<li><strong>仍存在的开销</strong>：调用方 单次 <code>FindGuardedExecutionPoint</code> 查找仍构造 1 次 <code>std::vector&lt;gert::Tensor *&gt;</code>，且保留无条件 <code>GE_TIMESTAMP_START/END</code>；<code>CompileGuardCheckFunc</code>（<code>guard_codegen.cc:336</code>）每次编译新 GEP 仍通过 <code>system("g++ -O2 ...")</code> 调用外部编译器生成独立共享库，没有基于 Guard 内容与 Source 映射的内容寻址复用。
 </li>
 </ol>
 </li>
@@ -1091,7 +1091,7 @@ thead th {
 
 <details open class="defect-card impact-border-medium" id="item-C-01"
   data-id="C-01" data-group="C" data-impact="medium"
-  data-status="open" data-text="c-01 [代码 bug · 未修复] guardcheckcache 淘汰仅卸载 guard so，内部图与设备模型可能在淘汰后无界滞留或延迟释放 未修复（在 $n_{\text{gep}} &gt; c_{\max}$ 触发淘汰后体现）。 中（超过缓存容量时可升高）——淘汰路径未释放内部图与模型；若后续没有其他回收，资源会随淘汰积累，也可能延迟至 finalize、session 或进程退出路径释放。  - 源码定位   - api/session/jit_execution/exe_points/execution_point.h:22（max_guard_cache_count = 10）与 api/session/jit_execution/exe_points/execution_point.h:97   - api/session/jit_execution/exe_points/guard_cache.cc:97-132（addcompiledcompiledgraph）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:98-122（unloadgraphcheckfunc、removeitem）   - api/session/jit_execution/jit_executor.cc:180-198（jitexecutor::finalize） - 代码实现事实   1. 当 cache_models_.size() &gt;= max_cache_count_ 时，guardcheckcache::addcompiledcompiledgraph 在目标快照中先以 std::min_element 选择最低优先级项，再用 std::iter_swap 换至尾部，调用 lastitem-&gt;removeitem() 并执行 cache_models_.pop_back()；插入新项后再做单次排序。   2. guardedexecutionpoint::removeitem() 的全部实现仅调用 matcher_.unloadgraphcheckfunc()（执行 mmdlclose 和 close(file_handle_)）。   3. 本条所列淘汰路径未通知 graphmanager 或各 jitexecutor 卸载该 gep 对应的 compiled_graph_id_ 及其 forked_graph_ids_；在该 jit 执行器管理路径中，内部图的 removegraph() 可见于 jitexecutor::finalize()，但不排除其他模块或后续生命周期路径执行释放。 - 理论机理与后果推导   - 触发阈值边界：当单 ep 累计变体数不超过 $c_{\max}$（目标快照常量 10）时，容量淘汰分支不会触发；超过后，缓存上限只限制可参与匹配的 guard so 数量，不在该淘汰路径同步释放内部图与模型。   - 若后续没有其他回收，旧 gep 关联资源可随历史淘汰无界滞留；也可能延迟至 finalize、session 或进程退出路径释放，因此属于淘汰后滞留或延迟释放，而非不可逆泄漏。   - 在各组合均完成独立加载且没有其他回收的满载假设下，滞留量可用 $n_{\text{gep,total}} \cdot n_{\text{exec}} \cdot w$ 粗略估算；实际占用以存活对象和唯一资源地址为准。 - 客观触发条件（供测试推导场景）   - 在同一 ep 上连续注入 $&gt; c_{\max}$（即 $&gt; 10$）种触发不同 guard 组合的合法输入，使缓存持续发生淘汰；在未触发其他回收的对照窗口内，观察进程存活的 graphnode/model 数量、hbm 占用与 host rss 是否随淘汰累积；另需单独记录 finalize 等路径是否发生延迟释放。 - 关联耦合与设计约束（供设计/开发识别边界）   - 一个 gep 可能已被多个并发 jitexecutor fork 并正在异步执行中；缓存淘汰摘除匹配入口时，若立即同步卸载内部图会引发正在执行线程的 uaf 或设备访存错误。   - 硬前置依赖：真实卸图除与在途执行归零及执行流同步完成建立先后约束外，还直接前置依赖 c-04（解耦裸指针 map 键）、单 gep / inner_ge_graph_id 级在途引用跟踪（与 usergraphcontrol 整图级的 l-03 粒度不同）以及 m-02（共享权重释放严格晚于所有共享实例退出与流同步）；同时 jitexecutor::finalize() 注释提示子图释放需考虑内存复用依赖顺序（降序移除）。  --- ">
+  data-status="open" data-text="c-01 [代码 bug · 未修复] guardcheckcache 淘汰仅卸载 guard so，内部图与设备模型可能在淘汰后无界滞留或延迟释放 未修复（在 $n_{\text{gep}} &gt; c_{\max}$ 触发淘汰后体现）。 中（超过缓存容量时可升高）——淘汰路径未释放内部图与模型；若后续没有其他回收，资源会随淘汰积累，也可能延迟至 finalize、session 或进程退出路径释放。  - 源码定位   - api/session/jit_execution/exe_points/execution_point.h:22（max_guard_cache_count = 10）与 api/session/jit_execution/exe_points/execution_point.h:97   - api/session/jit_execution/exe_points/guard_cache.cc:97-132（addcompiledcompiledgraph）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:100-124（unloadgraphcheckfunc、removeitem）   - api/session/jit_execution/jit_executor.cc:180-198（jitexecutor::finalize） - 代码实现事实   1. 当 cache_models_.size() &gt;= max_cache_count_ 时，guardcheckcache::addcompiledcompiledgraph 在目标快照中先以 std::min_element 选择最低优先级项，再用 std::iter_swap 换至尾部，调用 lastitem-&gt;removeitem() 并执行 cache_models_.pop_back()；插入新项后再做单次排序。   2. guardedexecutionpoint::removeitem() 的全部实现仅调用 matcher_.unloadgraphcheckfunc()（执行 mmdlclose 和 close(file_handle_)）。   3. 本条所列淘汰路径未通知 graphmanager 或各 jitexecutor 卸载该 gep 对应的 compiled_graph_id_ 及其 forked_graph_ids_；在该 jit 执行器管理路径中，内部图的 removegraph() 可见于 jitexecutor::finalize()，但不排除其他模块或后续生命周期路径执行释放。 - 理论机理与后果推导   - 触发阈值边界：当单 ep 累计变体数不超过 $c_{\max}$（目标快照常量 10）时，容量淘汰分支不会触发；超过后，缓存上限只限制可参与匹配的 guard so 数量，不在该淘汰路径同步释放内部图与模型。   - 若后续没有其他回收，旧 gep 关联资源可随历史淘汰无界滞留；也可能延迟至 finalize、session 或进程退出路径释放，因此属于淘汰后滞留或延迟释放，而非不可逆泄漏。   - 在各组合均完成独立加载且没有其他回收的满载假设下，滞留量可用 $n_{\text{gep,total}} \cdot n_{\text{exec}} \cdot w$ 粗略估算；实际占用以存活对象和唯一资源地址为准。 - 客观触发条件（供测试推导场景）   - 在同一 ep 上连续注入 $&gt; c_{\max}$（即 $&gt; 10$）种触发不同 guard 组合的合法输入，使缓存持续发生淘汰；在未触发其他回收的对照窗口内，观察进程存活的 graphnode/model 数量、hbm 占用与 host rss 是否随淘汰累积；另需单独记录 finalize 等路径是否发生延迟释放。 - 关联耦合与设计约束（供设计/开发识别边界）   - 一个 gep 可能已被多个并发 jitexecutor fork 并正在异步执行中；缓存淘汰摘除匹配入口时，若立即同步卸载内部图会引发正在执行线程的 uaf 或设备访存错误。   - 硬前置依赖：真实卸图除与在途执行归零及执行流同步完成建立先后约束外，还直接前置依赖 c-04（解耦裸指针 map 键）、单 gep / inner_ge_graph_id 级在途引用跟踪（与 usergraphcontrol 整图级的 l-03 粒度不同）以及 m-02（共享权重释放严格晚于所有共享实例退出与流同步）；同时 jitexecutor::finalize() 注释提示子图释放需考虑内存复用依赖顺序（降序移除）。  --- ">
   <summary class="card-summary">
     <span class="card-id">C-01</span>
     <span class="card-title"><code>GuardCheckCache</code> 淘汰仅卸载 Guard SO，内部图与设备模型可能在淘汰后无界滞留或延迟释放</span>
@@ -1111,7 +1111,7 @@ thead th {
 </li>
 <li><code>api/session/jit_execution/exe_points/guard_cache.cc:97-132</code>（<code>AddCompiledCompiledGraph</code>）
 </li>
-<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:98-122</code>（<code>UnloadGraphCheckFunc</code>、<code>RemoveItem</code>）
+<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:100-124</code>（<code>UnloadGraphCheckFunc</code>、<code>RemoveItem</code>）
 </li>
 <li><code>api/session/jit_execution/jit_executor.cc:180-198</code>（<code>JitExecutor::Finalize</code>）
 </li>
@@ -1158,7 +1158,7 @@ thead th {
 
 <details open class="defect-card impact-border-none" id="item-C-02"
   data-id="C-02" data-group="C" data-impact="none"
-  data-status="fixed-group" data-text="c-02 [代码 bug · 已修复] 缓存热点误逐、满额双排序及 priority_ 非原子写已修复 已修复（develop + PR #7263 基线）。 无直接影响（已修复）——热点误逐、满额双 std::sort 及 priority_ 非原子写均已闭环。  - 源码定位   - api/session/jit_execution/exe_points/guard_cache.cc:39-75（findguardedexecutionpoint、findguardedexecutionpointbycompiledgraphid）   - api/session/jit_execution/exe_points/guard_cache.cc:97-132（addcompiledcompiledgraph）   - api/session/jit_execution/exe_points/guarded_execution_point.h:75-79 与 api/session/jit_execution/exe_points/guarded_execution_point.cc:108-118（std::atomic&lt;uint32_t&gt; priority_、incrementpriority） - 代码实现事实   1. addcompiledcompiledgraph（guard_cache.cc:110-128）满额时已改为单次 std::min_element 找出最低优先级项并 std::iter_swap 至尾部淘汰，插入新条目后再执行单次降序 std::sort，消除了误逐与双排序。   2. guardedexecutionpoint::priority_ 已改为 std::atomic&lt;uint32_t&gt;，命中路径通过 incrementpriority()（fetch_add(..., memory_order_relaxed)）递增，消除了非原子写对后续读写锁拆分（p-03）的数据竞争障碍。 - 理论机理与后果推导   - 误逐重编风暴、冗余双排序与 priority_ 非原子竞争均已消除；仅剩高并发命中下原子递增可能带来的轻微 cache-line 争用（随 p-03 读写拆分评估）。 - 客观触发条件（供测试推导场景）   - 满 $c_{\max}$ 后高频命中最后插入的条目再触发 1 次新 miss，可验证热点条目保留且低优先级条目被淘汰。 - 关联耦合与设计约束（供设计/开发识别边界）   - 若未来在 p-03 中将匹配路径改造为完全无锁读，仍需配合 c-01 淘汰路径的引用排空保证对象内存安全。  --- ">
+  data-status="fixed-group" data-text="c-02 [代码 bug · 已修复] 缓存热点误逐、满额双排序及 priority_ 非原子写已修复 已修复（develop + PR #7263 基线）。 无直接影响（已修复）——热点误逐、满额双 std::sort 及 priority_ 非原子写均已闭环。  - 源码定位   - api/session/jit_execution/exe_points/guard_cache.cc:39-82（findguardedexecutionpoint、findguardedexecutionpointbycompiledgraphid）   - api/session/jit_execution/exe_points/guard_cache.cc:97-132（addcompiledcompiledgraph）   - api/session/jit_execution/exe_points/guarded_execution_point.h:75-79 与 api/session/jit_execution/exe_points/guarded_execution_point.cc:110-120（std::atomic&lt;uint32_t&gt; priority_、incrementpriority） - 代码实现事实   1. addcompiledcompiledgraph（guard_cache.cc:110-128）满额时已改为单次 std::min_element 找出最低优先级项并 std::iter_swap 至尾部淘汰，插入新条目后再执行单次降序 std::sort，消除了误逐与双排序。   2. guardedexecutionpoint::priority_ 已改为 std::atomic&lt;uint32_t&gt;，命中路径通过 incrementpriority()（fetch_add(..., memory_order_relaxed)）递增，消除了非原子写对后续读写锁拆分（p-03）的数据竞争障碍。 - 理论机理与后果推导   - 误逐重编风暴、冗余双排序与 priority_ 非原子竞争均已消除；仅剩高并发命中下原子递增可能带来的轻微 cache-line 争用（随 p-03 读写拆分评估）。 - 客观触发条件（供测试推导场景）   - 满 $c_{\max}$ 后高频命中最后插入的条目再触发 1 次新 miss，可验证热点条目保留且低优先级条目被淘汰。 - 关联耦合与设计约束（供设计/开发识别边界）   - 若未来在 p-03 中将匹配路径改造为完全无锁读，仍需配合 c-01 淘汰路径的引用排空保证对象内存安全。  --- ">
   <summary class="card-summary">
     <span class="card-id">C-02</span>
     <span class="card-title">缓存热点误逐、满额双排序及 <code>priority_</code> 非原子写已修复</span>
@@ -1174,11 +1174,11 @@ thead th {
     <div class="card-content"><ul>
 <li><strong>源码定位</strong>
 <ul>
-<li><code>api/session/jit_execution/exe_points/guard_cache.cc:39-75</code>（<code>FindGuardedExecutionPoint</code>、<code>FindGuardedExecutionPointByCompiledGraphId</code>）
+<li><code>api/session/jit_execution/exe_points/guard_cache.cc:39-82</code>（<code>FindGuardedExecutionPoint</code>、<code>FindGuardedExecutionPointByCompiledGraphId</code>）
 </li>
 <li><code>api/session/jit_execution/exe_points/guard_cache.cc:97-132</code>（<code>AddCompiledCompiledGraph</code>）
 </li>
-<li><code>api/session/jit_execution/exe_points/guarded_execution_point.h:75-79</code> 与 <code>api/session/jit_execution/exe_points/guarded_execution_point.cc:108-118</code>（<code>std::atomic&lt;uint32_t&gt; priority_</code>、<code>IncrementPriority</code>）
+<li><code>api/session/jit_execution/exe_points/guarded_execution_point.h:75-79</code> 与 <code>api/session/jit_execution/exe_points/guarded_execution_point.cc:110-120</code>（<code>std::atomic&lt;uint32_t&gt; priority_</code>、<code>IncrementPriority</code>）
 </li>
 </ul>
 </li>
@@ -1635,7 +1635,7 @@ thead th {
 
 <details open class="defect-card impact-border-extreme" id="item-M-05"
   data-id="M-05" data-group="M" data-impact="extreme"
-  data-status="open" data-text="m-05 [设计缺陷 · 未修复] 跨 gep 编译的 host 权重深拷贝峰值与 weights_buffer_ 长期驻留依赖 未修复。 极高（host 权重驻留风险）——对大体积 const 权重且连续编译多个 gep 的场景，冷编译副本与 gemodel::weights_buffer_ 驻留可能抬高 host 内存峰值；只有在资源限额等附加条件满足时才可能进一步触发 oom。  - 源码定位   - api/session/jit_execution/exe_points/guarded_execution_point.cc:152-168（copyslicedgraph）   - graph_metadef/graph/utils/graph_utils.cc:2767-2807（graphutils::copyopdesc）   - compiler/graph/build/model_builder.cc:818-901（modelbuilder::mergeweights）与 compiler/graph/build/model_builder.cc:1146-1148（modelbuilder::savedatatomodel）   - 对比与下游存活依赖：base/common/model/ge_root_model.cc:809-831（gerootmodel::fork）、runtime/v2/lowering/model_converter.cc:237-305（initconstweights） - 代码实现事实   1. 同 gep fork 路径：gerootmodel::fork() 共享 root_graph_、flatten_graph_、subgraph_instance_name_to_model_ 与 host_resource_center_，后续 fork 通常复用 flatten_graph。需要执行 initconstweights() 的转换路径对 const 节点使用非 owning 的 zero-copy（kdonothing deleter），该绑定既非强引用，也不按 fork 实例数复制 host 权重。   2. 跨 gep 编译路径：每次 guard miss 创建新 gep 时，copyslicedgraph() 调用 graphutils::copycomputegraph() → graphutils::copyopdesc()，对每个 const 节点执行 weight-&gt;clone()（host 深拷贝整份权重数据）；随后 modelbuilder::mergeweights() 新建 weight_buffer_，将各 const 拷贝进该缓冲后调用 weight-&gt;cleardata()（model_builder.cc:864,899），最后由 savedatatomodel() 存入该 gep 独立的 gemodel::weights_buffer_（在线路径未清理该缓冲）。   3. 下游非 owning 存活依赖：后续 fork 通常复用 flatten_graph，并非每次 fork + load 都执行 modelconverter::initconstweights()；需要重新转换或初始化 const 权重时，才以 subgraph_model.second-&gt;getweightdata() + data_offset 配合 kdonothing 零拷贝绑定。kdonothing 表示非 owning、非强引用，不会让底层缓冲自动保活；涉及相应 h2d、host-placement const 或 om 序列化的路径仍要求 weights_buffer_ 由其他所有者保持有效。 - 理论机理与后果推导   - 对于权重主要以 const 形式驻留的模型，若 copyslicedgraph 深拷贝与 mergeweights 新建 weight_buffer_ 确实并存，新 gep 冷编译的 host 增量可在该阶段近似估算为 $2w$；weight-&gt;cleardata() 后，gemodel::weights_buffer_ 可形成约 $w/\text{gep}$ 的驻留项。上述数值是简化估算，需扣除共享、已释放或未合并的数据，并考虑原始 sliced_graph_ 等基图。   - 若叠加 c-01 淘汰后滞留且没有其他回收，host 驻留可随累计 gep 数增长，并用 $n_{\text{gep}} \times w$ 作简化估算。只有在资源限额等附加条件满足时才可能进一步导致 host/cgroup oom；这与设备侧 hbm oom 是不同故障域，不能合并归因。 - 客观触发条件（供测试推导场景）   - 含大体积 const 权重的模型连续触发多次 guard miss 生成新 gep，分别监测冷编译期间瞬时峰值与编译完成后稳态的进程 host rss、容器 cgroup 内存统计及设备 hbm 曲线，对比同 gep 多 fork 与多 gep 两种维度的 host 内存斜率差异。 - 关联耦合与设计约束（供设计/开发识别边界）   - 首次 load 后不能未经生命周期证明就清空 gemodel::weights_buffer_：后续需要重新转换的路径可能执行 initconstweights，host-placement const 或 savecache/getcompiledmodel 也可能读取该缓冲区。由于 kdonothing 非 owning，清理前必须确认相关路径已不再使用，并由明确所有者同步释放。   - 浅拷贝共享只读权重缓冲前，亦须确认下游图优化 pass（如常量折叠、权重重排/转格式）是否会对 attr_name_weights 的底层缓冲做原地写操作；若存在原地修改则须隔离或引入写时复制语义。  --- ">
+  data-status="open" data-text="m-05 [设计缺陷 · 未修复] 跨 gep 编译的 host 权重深拷贝峰值与 weights_buffer_ 长期驻留依赖 未修复。 极高（host 权重驻留风险）——对大体积 const 权重且连续编译多个 gep 的场景，冷编译副本与 gemodel::weights_buffer_ 驻留可能抬高 host 内存峰值；只有在资源限额等附加条件满足时才可能进一步触发 oom。  - 源码定位   - api/session/jit_execution/exe_points/guarded_execution_point.cc:154-170（copyslicedgraph）   - graph_metadef/graph/utils/graph_utils.cc:2767-2807（graphutils::copyopdesc）   - compiler/graph/build/model_builder.cc:818-901（modelbuilder::mergeweights）与 compiler/graph/build/model_builder.cc:1146-1148（modelbuilder::savedatatomodel）   - 对比与下游存活依赖：base/common/model/ge_root_model.cc:809-831（gerootmodel::fork）、runtime/v2/lowering/model_converter.cc:237-305（initconstweights） - 代码实现事实   1. 同 gep fork 路径：gerootmodel::fork() 共享 root_graph_、flatten_graph_、subgraph_instance_name_to_model_ 与 host_resource_center_，后续 fork 通常复用 flatten_graph。需要执行 initconstweights() 的转换路径对 const 节点使用非 owning 的 zero-copy（kdonothing deleter），该绑定既非强引用，也不按 fork 实例数复制 host 权重。   2. 跨 gep 编译路径：每次 guard miss 创建新 gep 时，copyslicedgraph() 调用 graphutils::copycomputegraph() → graphutils::copyopdesc()，对每个 const 节点执行 weight-&gt;clone()（host 深拷贝整份权重数据）；随后 modelbuilder::mergeweights() 新建 weight_buffer_，将各 const 拷贝进该缓冲后调用 weight-&gt;cleardata()（model_builder.cc:864,899），最后由 savedatatomodel() 存入该 gep 独立的 gemodel::weights_buffer_（在线路径未清理该缓冲）。   3. 下游非 owning 存活依赖：后续 fork 通常复用 flatten_graph，并非每次 fork + load 都执行 modelconverter::initconstweights()；需要重新转换或初始化 const 权重时，才以 subgraph_model.second-&gt;getweightdata() + data_offset 配合 kdonothing 零拷贝绑定。kdonothing 表示非 owning、非强引用，不会让底层缓冲自动保活；涉及相应 h2d、host-placement const 或 om 序列化的路径仍要求 weights_buffer_ 由其他所有者保持有效。 - 理论机理与后果推导   - 对于权重主要以 const 形式驻留的模型，若 copyslicedgraph 深拷贝与 mergeweights 新建 weight_buffer_ 确实并存，新 gep 冷编译的 host 增量可在该阶段近似估算为 $2w$；weight-&gt;cleardata() 后，gemodel::weights_buffer_ 可形成约 $w/\text{gep}$ 的驻留项。上述数值是简化估算，需扣除共享、已释放或未合并的数据，并考虑原始 sliced_graph_ 等基图。   - 若叠加 c-01 淘汰后滞留且没有其他回收，host 驻留可随累计 gep 数增长，并用 $n_{\text{gep}} \times w$ 作简化估算。只有在资源限额等附加条件满足时才可能进一步导致 host/cgroup oom；这与设备侧 hbm oom 是不同故障域，不能合并归因。 - 客观触发条件（供测试推导场景）   - 含大体积 const 权重的模型连续触发多次 guard miss 生成新 gep，分别监测冷编译期间瞬时峰值与编译完成后稳态的进程 host rss、容器 cgroup 内存统计及设备 hbm 曲线，对比同 gep 多 fork 与多 gep 两种维度的 host 内存斜率差异。 - 关联耦合与设计约束（供设计/开发识别边界）   - 首次 load 后不能未经生命周期证明就清空 gemodel::weights_buffer_：后续需要重新转换的路径可能执行 initconstweights，host-placement const 或 savecache/getcompiledmodel 也可能读取该缓冲区。由于 kdonothing 非 owning，清理前必须确认相关路径已不再使用，并由明确所有者同步释放。   - 浅拷贝共享只读权重缓冲前，亦须确认下游图优化 pass（如常量折叠、权重重排/转格式）是否会对 attr_name_weights 的底层缓冲做原地写操作；若存在原地修改则须隔离或引入写时复制语义。  --- ">
   <summary class="card-summary">
     <span class="card-id">M-05</span>
     <span class="card-title">跨 GEP 编译的 Host 权重深拷贝峰值与 <code>weights_buffer_</code> 长期驻留依赖</span>
@@ -1651,7 +1651,7 @@ thead th {
     <div class="card-content"><ul>
 <li><strong>源码定位</strong>
 <ul>
-<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:152-168</code>（<code>CopySlicedGraph</code>）
+<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:154-170</code>（<code>CopySlicedGraph</code>）
 </li>
 <li><code>graph_metadef/graph/utils/graph_utils.cc:2767-2807</code>（<code>GraphUtils::CopyOpDesc</code>）
 </li>
@@ -2098,7 +2098,7 @@ thead th {
 
 <details open class="defect-card impact-border-high" id="item-P-02"
   data-id="P-02" data-group="P" data-impact="high"
-  data-status="partial" data-text="p-02 [性能瓶颈 · 局部改进] guard miss 冷编译链路的重复开销（外部 g++ 编译、全量化简与无回退/无冷却） codegen 侧已增加 collectuniquecheckinfos 字符串去重（guard_codegen.cc:169-184）；simplifysymbolcheckinfo $o(r\cdot g)$ 开销、copyslicedgraph 深拷贝、外部 g++ 无复用及无回退/无冷却未修复。 高（冷编译关键路径开销）——较大权重、长等价链或较大 guard 集合可能增加冷编译耗时；与 l-01 叠加时，同一 usergraphcontrol 内相关请求可能排队，具体影响需分阶段实测。  - 源码定位   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:169-243（collectuniquecheckinfos、gengeterrormsg、gencheckguards、genguardcheckfunc）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:300-350（compileguardcheckfunc）   - graph_metadef/graph/expression/attr_group_shape_env_attr.cc:272-285 与 graph_metadef/graph/expression/attr_group_shape_env_attr.cc:475（appendreplacement 触发全量化简）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:152-168（copyslicedgraph 全图与 const 权重深拷贝）   - api/session/jit_execution/jit_executor.cc:645-663（compileandload 同步冷编译主路径） - 代码实现事实   1. 每次 guard miss 均需在触发请求的线程及对应 usergraphcontrol 共享的 compile_mutex_ 锁内顺序执行完整冷编译链路：copyslicedgraph() 全图及 const 深拷贝 → 符号推导与化简（每条等价替换触发全量只增不删的 simplifysymbolcheckinfo()）→ fe/tbe/autofuse 全图编译 → 在 codegen 侧经 collectuniquecheckinfos 去重后生成 check + assert c++ 源码 → 通过 system(&quot;g++ -o2 ...&quot;) 启动外部编译器生成独立共享库（无基于 guardset + source 映射的内容寻址复用）→ 自校验与模型加载。   2. 整条在线冷编译链路不存在通用动态回退执行路径，不存在按输入签名/编译任务键合并等待的 single-flight 机制，也不存在失败后的冷却抑制（与 l-01、l-04 联动）。 - 理论机理与后果推导   - 冷编译总耗时 $t_{\text{compile}}$ 叠加了 host 权重拷贝、$o(r \cdot g)$ 的反复全量 guard 化简、随所生成 guard 代码规模增长的外部 g++ 编译开销，以及全图算子重新编译耗时。   - 当两个不同 gep 生成了等价的 guardset + source 映射时，目标快照仍需重复启动外部编译器。   - 由于 $t_{\text{compile}}$ 位于在线关键路径且缺少本条所述回退/冷却，新 shape 的长尾编译或持续失败输入可能增加同一 usergraphcontrol 内的请求等待；是否扩大为服务级积压取决于流量、其他控制对象与上层配置。 - 客观触发条件（供测试推导场景）   - 构造含较大权重、较长符号等价替换链（大 $r$）与较大 guard 规模（大 $g$）的图，分别在首次冷编译与多次 guard miss 下分阶段度量 copyslicedgraph、符号推导化简、fe/tbe/autofuse、guardcheckcompile（g++）与加载耗时；   - 对等价 guardset 的不同输入路径或持续失败的输入重复触发 miss，检查是否重复执行完整编译与外部 g++ 调用。 - 关联耦合与设计约束（供设计/开发识别边界）   - 若引入 guard so 内容寻址复用，键空间必须完整覆盖规范化 guard 表达式、source 输入映射、符号类型语义与编译选项/工具链版本，避免语义不同的 gep 误共享 so；若引入失败冷却或异步编译，需同步处理失败回滚（c-03）与等待者唤醒（l-04）。  --- ">
+  data-status="partial" data-text="p-02 [性能瓶颈 · 局部改进] guard miss 冷编译链路的重复开销（外部 g++ 编译、全量化简与无回退/无冷却） codegen 侧已增加 collectuniquecheckinfos 字符串去重（guard_codegen.cc:169-184）；simplifysymbolcheckinfo $o(r\cdot g)$ 开销、copyslicedgraph 深拷贝、外部 g++ 无复用及无回退/无冷却未修复。 高（冷编译关键路径开销）——较大权重、长等价链或较大 guard 集合可能增加冷编译耗时；与 l-01 叠加时，同一 usergraphcontrol 内相关请求可能排队，具体影响需分阶段实测。  - 源码定位   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:169-243（collectuniquecheckinfos、gengeterrormsg、gencheckguards、genguardcheckfunc）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:300-350（compileguardcheckfunc）   - graph_metadef/graph/expression/attr_group_shape_env_attr.cc:272-285 与 graph_metadef/graph/expression/attr_group_shape_env_attr.cc:475（appendreplacement 触发全量化简）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:154-170（copyslicedgraph 全图与 const 权重深拷贝）   - api/session/jit_execution/jit_executor.cc:645-663（compileandload 同步冷编译主路径） - 代码实现事实   1. 每次 guard miss 均需在触发请求的线程及对应 usergraphcontrol 共享的 compile_mutex_ 锁内顺序执行完整冷编译链路：copyslicedgraph() 全图及 const 深拷贝 → 符号推导与化简（每条等价替换触发全量只增不删的 simplifysymbolcheckinfo()）→ fe/tbe/autofuse 全图编译 → 在 codegen 侧经 collectuniquecheckinfos 去重后生成 check + assert c++ 源码 → 通过 system(&quot;g++ -o2 ...&quot;) 启动外部编译器生成独立共享库（无基于 guardset + source 映射的内容寻址复用）→ 自校验与模型加载。   2. 整条在线冷编译链路不存在通用动态回退执行路径，不存在按输入签名/编译任务键合并等待的 single-flight 机制，也不存在失败后的冷却抑制（与 l-01、l-04 联动）。 - 理论机理与后果推导   - 冷编译总耗时 $t_{\text{compile}}$ 叠加了 host 权重拷贝、$o(r \cdot g)$ 的反复全量 guard 化简、随所生成 guard 代码规模增长的外部 g++ 编译开销，以及全图算子重新编译耗时。   - 当两个不同 gep 生成了等价的 guardset + source 映射时，目标快照仍需重复启动外部编译器。   - 由于 $t_{\text{compile}}$ 位于在线关键路径且缺少本条所述回退/冷却，新 shape 的长尾编译或持续失败输入可能增加同一 usergraphcontrol 内的请求等待；是否扩大为服务级积压取决于流量、其他控制对象与上层配置。 - 客观触发条件（供测试推导场景）   - 构造含较大权重、较长符号等价替换链（大 $r$）与较大 guard 规模（大 $g$）的图，分别在首次冷编译与多次 guard miss 下分阶段度量 copyslicedgraph、符号推导化简、fe/tbe/autofuse、guardcheckcompile（g++）与加载耗时；   - 对等价 guardset 的不同输入路径或持续失败的输入重复触发 miss，检查是否重复执行完整编译与外部 g++ 调用。 - 关联耦合与设计约束（供设计/开发识别边界）   - 若引入 guard so 内容寻址复用，键空间必须完整覆盖规范化 guard 表达式、source 输入映射、符号类型语义与编译选项/工具链版本，避免语义不同的 gep 误共享 so；若引入失败冷却或异步编译，需同步处理失败回滚（c-03）与等待者唤醒（l-04）。  --- ">
   <summary class="card-summary">
     <span class="card-id">P-02</span>
     <span class="card-title">Guard miss 冷编译链路的重复开销（外部 <code>g++</code> 编译、全量化简与无回退/无冷却）</span>
@@ -2120,7 +2120,7 @@ thead th {
 </li>
 <li><code>graph_metadef/graph/expression/attr_group_shape_env_attr.cc:272-285</code> 与 <code>graph_metadef/graph/expression/attr_group_shape_env_attr.cc:475</code>（<code>AppendReplacement</code> 触发全量化简）
 </li>
-<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:152-168</code>（<code>CopySlicedGraph</code> 全图与 <code>Const</code> 权重深拷贝）
+<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:154-170</code>（<code>CopySlicedGraph</code> 全图与 <code>Const</code> 权重深拷贝）
 </li>
 <li><code>api/session/jit_execution/jit_executor.cc:645-663</code>（<code>CompileAndLoad</code> 同步冷编译主路径）
 </li>
@@ -2165,7 +2165,7 @@ thead th {
 
 <details open class="defect-card impact-border-medium" id="item-P-03"
   data-id="P-03" data-group="P" data-impact="medium"
-  data-status="partial" data-text="p-03 [性能瓶颈 · 局部改进] 稳态 guard 命中与缓存查找热路径的锁争抢、线性遍历、堆分配与高频日志开销 guard so 内栈上求值/短路、geterrormsg(idx) 静态表化、栈上小数组、单次排序淘汰与 priority_ 原子化已落地；排他锁争抢、线性遍历、调用方 rt_inputs/计时及 usergraphexecutiontostring + gelogi 均未修复。 中（稳态 cpu 与尾延迟）——高频短请求、多输入和并发命中场景下，排他锁、线性遍历、时间戳与 info 日志可能增加 host 开销；本条不作 oom 或事故归因。  - 源码定位   - api/session/jit_execution/jit_executor.cc:480-605（processandexecutegraphasync、tryexecutewithoutprocesswithcallback、tryexecutewithoutprocess 均持排他锁 mutex_；:549 快路径 gelogi）   - api/session/jit_execution/exe_points/guard_cache.cc:39-75 与 api/session/jit_execution/exe_points/guard_cache.cc:97-132（线性遍历 cache_models_、命中原子递增 priority_、:49 命中打印 gelogi、满额淘汰单次 min_element + 单次 std::sort）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:43-70（每次匹配构造 rt_inputs 与逐次 ge_timestamp_start/end(guardmatch)）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:205-243（已改为栈上 graphinputscontext + 短路 checkguards + 静态 kerrmsgs[] 表）   - api/session/jit_execution/user_graph_ctrl.cc:297-299,376-378,512-514,532-535（热路径 usergraphexecutiontostring 与 gelogi） - 代码实现事实   1. 稳态排他锁争抢：在本条所述稳态命中路径中，同一 usergraphcontrol 下的并发 jitexecutor 仍需获取共享的排他 std::mutex（compile_mutex_），命中路径通过原子 incrementpriority() 更新优先级。   2. 无预筛线性遍历（so 内已短路）：缓存查找按顺序遍历 cache_models_，逐个调用 guard so（单个 guard so 内已改为首个失败即短路退出）；但仍不存在基于 rank/关联维度等轻量签名的预筛或分桶索引。   3. 调用方容器与计时开销：so 内堆分配（graphinputscontext / check_results / err_msgs）已消除，但调用方 match 仍构建预留容量的 std::vector&lt;gert::tensor &gt; 并无条件执行 ge_timestamp_start/end(guardmatch)。   4. 热路径字符串格式化与高频 info 日志：rungraphasync 与 executegraphwithstreamasync 每次请求均调用 usergraphexecutiontostring(task) 遍历全部输入张量拼接 shape/format/dtype 字符串并以 gelogi 输出；findguardedexecutionpoint、快路径和工作线程提交也均打印 gelogi。 - 理论机理与后果推导   - 并发伸缩性受限：排他锁使同一 usergraphcontrol 内的稳态 guard 匹配临界区串行执行，相关 host 匹配吞吐受 $t_{\text{match}}$ 影响；不涵盖锁外设备执行。   - 匹配复杂度偏高：缓存内有 $n_{\text{gep}}$ 个 gep 且单个含 $g$ 条约束时，最坏匹配复杂度达 $\theta(n_{\text{gep}} \cdot g)$（插入新项还额外触发 $o(n_{\text{gep}} \log n_{\text{gep}})$ 全量排序）。   - 热路径常系数放大：在短计算、高频请求、多输入张量场景下，逐次堆分配、时间戳采集与全量输入描述符 gelogi 格式化开销会占据显著 host cpu 时间。 - 客观触发条件（供测试推导场景）   - 缓存接近满额（$n_{\text{gep}} \approx c_{\max}$）且单个 gep 含较多 guard（大 $g$）与较多输入张量时，在 $n_{\text{exec}} \ge 2$ 并发及不同日志级别（info vs error）下度量稳态命中延迟 $t_{\text{match}}$、锁等待占比、吞吐伸缩性及堆分配次数。 - 关联耦合与设计约束（供设计/开发识别边界）   - 输入签名/哈希预筛只能作为快速负向过滤或分桶索引，不能替代 guard so 成为最终正确性判据（避免归一化失真造成误命中），且签名不得强行纳入与 guard 无关的维度，否则会重新制造分桶膨胀。   - c-02 已在目标快照将 priority_ 原子化，不能再把非原子写列为现存问题。若将匹配路径改造成读写锁或无锁读，仍需评估原子递增的 cache-line 争用，并确保与淘汰/发布路径（c-01、l-04）之间的引用排空和对象内存安全。  --- ">
+  data-status="partial" data-text="p-03 [性能瓶颈 · 局部改进] 稳态 guard 命中与缓存查找热路径的锁争抢、线性遍历、堆分配与高频日志开销 guard so 内栈上求值/短路、geterrormsg(idx) 静态表化、循环外复用 input_ptrs、单次排序淘汰与 priority_ 原子化已落地；排他锁争抢、线性遍历、调用方 rt_inputs/计时及 usergraphexecutiontostring + gelogi 均未修复。 中（稳态 cpu 与尾延迟）——高频短请求、多输入和并发命中场景下，排他锁、线性遍历、时间戳与 info 日志可能增加 host 开销；本条不作 oom 或事故归因。  - 源码定位   - api/session/jit_execution/jit_executor.cc:480-605（processandexecutegraphasync、tryexecutewithoutprocesswithcallback、tryexecutewithoutprocess 均持排他锁 mutex_；:549 快路径 gelogi）   - api/session/jit_execution/exe_points/guard_cache.cc:39-82 与 api/session/jit_execution/exe_points/guard_cache.cc:97-132（线性遍历 cache_models_、命中原子递增 priority_、:49 命中打印 gelogi、满额淘汰单次 min_element + 单次 std::sort）   - api/session/jit_execution/exe_points/guarded_execution_point.cc:46-76（每次匹配构造 rt_inputs 与逐次 ge_timestamp_start/end(guardmatch)）   - compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:205-243（已改为栈上 graphinputscontext + 短路 checkguards + 静态 kerrmsgs[] 表）   - api/session/jit_execution/user_graph_ctrl.cc:297-299,376-378,512-514,532-535（热路径 usergraphexecutiontostring 与 gelogi） - 代码实现事实   1. 稳态排他锁争抢：在本条所述稳态命中路径中，同一 usergraphcontrol 下的并发 jitexecutor 仍需获取共享的排他 std::mutex（compile_mutex_），命中路径通过原子 incrementpriority() 更新优先级。   2. 无预筛线性遍历（so 内已短路）：缓存查找按顺序遍历 cache_models_，逐个调用 guard so（单个 guard so 内已改为首个失败即短路退出）；但仍不存在基于 rank/关联维度等轻量签名的预筛或分桶索引。   3. 调用方容器与计时开销：so 内堆分配（graphinputscontext / check_results / err_msgs）已消除，但调用方 match 仍构建预留容量的 std::vector&lt;gert::tensor &gt; 并无条件执行 ge_timestamp_start/end(guardmatch)。   4. 热路径字符串格式化与高频 info 日志：rungraphasync 与 executegraphwithstreamasync 每次请求均调用 usergraphexecutiontostring(task) 遍历全部输入张量拼接 shape/format/dtype 字符串并以 gelogi 输出；findguardedexecutionpoint、快路径和工作线程提交也均打印 gelogi。 - 理论机理与后果推导   - 并发伸缩性受限：排他锁使同一 usergraphcontrol 内的稳态 guard 匹配临界区串行执行，相关 host 匹配吞吐受 $t_{\text{match}}$ 影响；不涵盖锁外设备执行。   - 匹配复杂度偏高：缓存内有 $n_{\text{gep}}$ 个 gep 且单个含 $g$ 条约束时，最坏匹配复杂度达 $\theta(n_{\text{gep}} \cdot g)$（插入新项还额外触发 $o(n_{\text{gep}} \log n_{\text{gep}})$ 全量排序）。   - 热路径常系数放大：在短计算、高频请求、多输入张量场景下，逐次堆分配、时间戳采集与全量输入描述符 gelogi 格式化开销会占据显著 host cpu 时间。 - 客观触发条件（供测试推导场景）   - 缓存接近满额（$n_{\text{gep}} \approx c_{\max}$）且单个 gep 含较多 guard（大 $g$）与较多输入张量时，在 $n_{\text{exec}} \ge 2$ 并发及不同日志级别（info vs error）下度量稳态命中延迟 $t_{\text{match}}$、锁等待占比、吞吐伸缩性及堆分配次数。 - 关联耦合与设计约束（供设计/开发识别边界）   - 输入签名/哈希预筛只能作为快速负向过滤或分桶索引，不能替代 guard so 成为最终正确性判据（避免归一化失真造成误命中），且签名不得强行纳入与 guard 无关的维度，否则会重新制造分桶膨胀。   - c-02 已在目标快照将 priority_ 原子化，不能再把非原子写列为现存问题。若将匹配路径改造成读写锁或无锁读，仍需评估原子递增的 cache-line 争用，并确保与淘汰/发布路径（c-01、l-04）之间的引用排空和对象内存安全。  --- ">
   <summary class="card-summary">
     <span class="card-id">P-03</span>
     <span class="card-title">稳态 Guard 命中与缓存查找热路径的锁争抢、线性遍历、堆分配与高频日志开销</span>
@@ -2177,15 +2177,15 @@ thead th {
   </summary>
   <div class="card-body">
     <div class="card-tag-line">分类标签：<code>[性能瓶颈 · 局部改进]</code></div>
-    <div class="card-meta-rows"><div class="meta-row"><span class="meta-key">快照状态</span><span class="meta-val">Guard SO 内栈上求值/短路、<code>GetErrorMsg(idx)</code> 静态表化、调用方 32 槽位栈上 <code>std::array</code>、<code>UserGraphExecutionToString</code> 日志级别短路（PR #7263）、单次排序淘汰与 <code>priority_</code> 原子化已落地；排他锁争抢、线性遍历、超限 <code>heap_inputs</code>/<code>GE_TIMESTAMP</code> 及其他热路径 <code>GELOGI</code> 仍未修复。</span></div><div class="meta-row"><span class="meta-key">业务影响（机制推演）</span><span class="meta-val"><strong>中（稳态 CPU 与尾延迟）</strong>——高频短请求、多输入和并发命中场景下，排他锁、线性遍历、时间戳与 INFO 日志可能增加 Host 开销；本条不作 OOM 或事故归因。</span></div></div>
+    <div class="card-meta-rows"><div class="meta-row"><span class="meta-key">快照状态</span><span class="meta-val">Guard SO 内栈上求值/短路、<code>GetErrorMsg(idx)</code> 静态表化、<code>FindGuardedExecutionPoint</code> 循环外复用 <code>input_ptrs</code>、<code>UserGraphExecutionToString</code> 日志级别短路（PR #7263）、单次排序淘汰与 <code>priority_</code> 原子化已落地；排他锁争抢、线性遍历、单次查找 1 次 <code>input_ptrs</code> 分配/<code>GE_TIMESTAMP</code> 及其他热路径 <code>GELOGI</code> 仍未修复。</span></div><div class="meta-row"><span class="meta-key">业务影响（机制推演）</span><span class="meta-val"><strong>中（稳态 CPU 与尾延迟）</strong>——高频短请求、多输入和并发命中场景下，排他锁、线性遍历、时间戳与 INFO 日志可能增加 Host 开销；本条不作 OOM 或事故归因。</span></div></div>
     <div class="card-content"><ul>
 <li><strong>源码定位</strong>
 <ul>
 <li><code>api/session/jit_execution/jit_executor.cc:480-605</code>（<code>ProcessAndExecuteGraphAsync</code>、<code>TryExecuteWithoutProcessWithCallback</code>、<code>TryExecuteWithoutProcess</code> 均持排他锁 <code>mutex_</code>；<code>:549</code> 快路径 <code>GELOGI</code>）
 </li>
-<li><code>api/session/jit_execution/exe_points/guard_cache.cc:39-75</code> 与 <code>api/session/jit_execution/exe_points/guard_cache.cc:97-132</code>（线性遍历 <code>cache_models_</code>、命中原子递增 <code>priority_</code>、<code>:49</code> 命中打印 <code>GELOGI</code>、满额淘汰单次 <code>min_element</code> + 单次 <code>std::sort</code>）
+<li><code>api/session/jit_execution/exe_points/guard_cache.cc:39-82</code> 与 <code>api/session/jit_execution/exe_points/guard_cache.cc:97-132</code>（线性遍历 <code>cache_models_</code>、命中原子递增 <code>priority_</code>、<code>:49</code> 命中打印 <code>GELOGI</code>、满额淘汰单次 <code>min_element</code> + 单次 <code>std::sort</code>）
 </li>
-<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:43-70</code>（每次匹配构造 <code>rt_inputs</code> 与逐次 <code>GE_TIMESTAMP_START/END(GuardMatch)</code>）
+<li><code>api/session/jit_execution/exe_points/guarded_execution_point.cc:46-76</code>（每次匹配构造 <code>rt_inputs</code> 与逐次 <code>GE_TIMESTAMP_START/END(GuardMatch)</code>）
 </li>
 <li><code>compiler/graph/optimize/symbolic/codegen/guard_codegen.cc:205-243</code>（已改为栈上 <code>GraphInputsContext</code> + 短路 <code>CheckGuards</code> + 静态 <code>kErrMsgs[]</code> 表）
 </li>
@@ -2199,7 +2199,7 @@ thead th {
 </li>
 <li><strong>无预筛线性遍历（SO 内已短路）</strong>：缓存查找按顺序遍历 <code>cache_models_</code>，逐个调用 Guard SO（单个 Guard SO 内已改为首个失败即短路退出）；但仍不存在基于 rank/关联维度等轻量签名的预筛或分桶索引。
 </li>
-<li><strong>调用方容器与计时开销</strong>：SO 内堆分配已消除，且 PR #7263 已将 <code>GuardCheckFuncCaller::Match</code> 改为 32 槽位栈上 <code>std::array</code>（仅超限时退回堆 <code>std::vector</code>）；但仍保留无条件 <code>GE_TIMESTAMP_START/END(GuardMatch)</code>。
+<li><strong>调用方容器与计时开销</strong>：SO 内堆分配已消除，且 PR #7263 已在 <code>FindGuardedExecutionPoint</code> 中将 <code>input_ptrs</code> 指针数组构造提升到循环外复用（仅单次查找构造 1 次，缓存为空时不分配）；但仍保留无条件 <code>GE_TIMESTAMP_START/END(GuardMatch)</code>。
 </li>
 <li><strong>热路径字符串格式化与高频 INFO 日志</strong>：<code>RunGraphAsync</code> / <code>CompileGraph</code> / <code>LoadGraph</code> / <code>ExecuteGraphWithStreamAsync</code> 4 处 <code>UserGraphExecutionToString</code> 调用在 PR #7263 已补齐 <code>IsLogEnable(GE_MODULE_NAME, DLOG_INFO)</code> 短路保护；<code>FindGuardedExecutionPoint</code>、快路径和工作线程提交仍打印 <code>GELOGI</code>。
 </li>
@@ -2543,14 +2543,14 @@ thead th {
 <td>长等价链（大 <span class="math">R</span>）+ 多约束（大 <span class="math">G</span>）</td>
 <td>DFX/恒假/取反判定已修；保留原条目兼容 <code>HasSymbolCheckInfo</code></td>
 </tr>
-<tr data-id="G-04" data-group="G" data-impact="low" data-status="fixed-group" data-text="g-04 高（核心主线） 正确性与热路径已修 低 性能瓶颈 guard so guard_codegen.cc:150-166,169-243,300-350、guarded_execution_point.cc:43-70 外部 g++ 无复用（so 内已零堆分配且短路） 等价 guardset 重复编译 外部 c abi 签名固定；冷编译复用归入 p-02">
+<tr data-id="G-04" data-group="G" data-impact="low" data-status="fixed-group" data-text="g-04 高（核心主线） 正确性与热路径已修 低 性能瓶颈 guard so guard_codegen.cc:150-166,169-243,300-350、guarded_execution_point.cc:46-76 外部 g++ 无复用（so 内已零堆分配且短路） 等价 guardset 重复编译 外部 c abi 签名固定；冷编译复用归入 p-02">
 <td class="col-id"><a class="id-link impact-low" href="#item-G-04" data-jump="item-G-04">G-04</a></td>
 <td>高（核心主线）</td>
 <td><span class="badge status-fixed-core">正确性与热路径已修</span></td>
 <td><span class="badge impact-low">低</span></td>
 <td>性能瓶颈</td>
 <td>Guard SO</td>
-<td><code>guard_codegen.cc:150-166,169-243,300-350</code>、<code>guarded_execution_point.cc:43-70</code></td>
+<td><code>guard_codegen.cc:150-166,169-243,300-350</code>、<code>guarded_execution_point.cc:46-76</code></td>
 <td>外部 <code>g++</code> 无复用（SO 内已零堆分配且短路）</td>
 <td>等价 GuardSet 重复编译</td>
 <td>外部 C ABI 签名固定；冷编译复用归入 <code>P-02</code></td>
@@ -2567,26 +2567,26 @@ thead th {
 <td>全非 <code>0</code>/非 <code>1</code> 动态维或值依赖输入相等/大小序翻转</td>
 <td>符号创建默认不加等值 Guard；区分源登记与下游分支约束</td>
 </tr>
-<tr data-id="C-01" data-group="C" data-impact="medium" data-status="open" data-text="c-01 高（核心主线） 未修复 中（超容量后风险升高） 代码 bug gep 缓存 execution_point.h:22、guard_cache.cc:97-132、guarded_execution_point.cc:98-122 $n_{\text{gep}} &gt; c_{\max}$ 后资源无界滞留或延迟释放 单 ep 不同 guard 数 $&gt; c_{\max}$ 前置依赖 c-04 + gep 级在途排空 + m-02 释放顺序">
+<tr data-id="C-01" data-group="C" data-impact="medium" data-status="open" data-text="c-01 高（核心主线） 未修复 中（超容量后风险升高） 代码 bug gep 缓存 execution_point.h:22、guard_cache.cc:97-132、guarded_execution_point.cc:100-124 $n_{\text{gep}} &gt; c_{\max}$ 后资源无界滞留或延迟释放 单 ep 不同 guard 数 $&gt; c_{\max}$ 前置依赖 c-04 + gep 级在途排空 + m-02 释放顺序">
 <td class="col-id"><a class="id-link impact-medium" href="#item-C-01" data-jump="item-C-01">C-01</a></td>
 <td>高（核心主线）</td>
 <td><span class="badge status-open">未修复</span></td>
 <td><span class="badge impact-medium">中（超容量后风险升高）</span></td>
 <td>代码 Bug</td>
 <td>GEP 缓存</td>
-<td><code>execution_point.h:22</code>、<code>guard_cache.cc:97-132</code>、<code>guarded_execution_point.cc:98-122</code></td>
+<td><code>execution_point.h:22</code>、<code>guard_cache.cc:97-132</code>、<code>guarded_execution_point.cc:100-124</code></td>
 <td><span class="math">N<sub><span class="m-rm">gep</span></sub> &gt; C<sub>max</sub></span> 后资源无界滞留或延迟释放</td>
 <td>单 EP 不同 Guard 数 <span class="math">&gt; C<sub>max</sub></span></td>
 <td>前置依赖 <code>C-04</code> + GEP 级在途排空 + <code>M-02</code> 释放顺序</td>
 </tr>
-<tr data-id="C-02" data-group="C" data-impact="none" data-status="fixed-group" data-text="c-02 高（核心主线） 已修复 无直接影响 代码 bug gep 缓存 guard_cache.cc:39-75,97-132、guarded_execution_point.h:75-79 误逐、双排序与 priority_ 非原子写已闭环 满额命中尾部后验证保留与顺序 priority_ 已原子化；无锁读仍需配合 c-01 排空">
+<tr data-id="C-02" data-group="C" data-impact="none" data-status="fixed-group" data-text="c-02 高（核心主线） 已修复 无直接影响 代码 bug gep 缓存 guard_cache.cc:39-82,97-132、guarded_execution_point.h:75-79 误逐、双排序与 priority_ 非原子写已闭环 满额命中尾部后验证保留与顺序 priority_ 已原子化；无锁读仍需配合 c-01 排空">
 <td class="col-id"><a class="id-link impact-none" href="#item-C-02" data-jump="item-C-02">C-02</a></td>
 <td>高（核心主线）</td>
 <td><span class="badge status-fixed">已修复</span></td>
 <td><span class="badge impact-none">无直接影响</span></td>
 <td>代码 Bug</td>
 <td>GEP 缓存</td>
-<td><code>guard_cache.cc:39-75,97-132</code>、<code>guarded_execution_point.h:75-79</code></td>
+<td><code>guard_cache.cc:39-82,97-132</code>、<code>guarded_execution_point.h:75-79</code></td>
 <td>误逐、双排序与 <code>priority_</code> 非原子写已闭环</td>
 <td>满额命中尾部后验证保留与顺序</td>
 <td><code>priority_</code> 已原子化；无锁读仍需配合 <code>C-01</code> 排空</td>
@@ -2663,14 +2663,14 @@ thead th {
 <td>多线程创建/使用/析构 allocator 或多自定义 stream</td>
 <td><code>ScalableAllocator</code> 无锁单线程；区分 OOM 与 UAF 两类风险</td>
 </tr>
-<tr data-id="M-05" data-group="M" data-impact="extreme" data-status="open" data-text="m-05 高（核心主线） 未修复 极高 设计缺陷 host 内存 guarded_execution_point.cc:152-168、model_builder.cc:818-901,1146-1148、model_converter.cc:237-305 冷编译副本并存时约 $2w$ 峰值估算；驻留约 $w/\text{gep}$ 大 const 权重模型触发多次新 gep 编译 weights_buffer_ 为非 owning 零拷贝依赖；首载后清理须证明后续无使用">
+<tr data-id="M-05" data-group="M" data-impact="extreme" data-status="open" data-text="m-05 高（核心主线） 未修复 极高 设计缺陷 host 内存 guarded_execution_point.cc:154-170、model_builder.cc:818-901,1146-1148、model_converter.cc:237-305 冷编译副本并存时约 $2w$ 峰值估算；驻留约 $w/\text{gep}$ 大 const 权重模型触发多次新 gep 编译 weights_buffer_ 为非 owning 零拷贝依赖；首载后清理须证明后续无使用">
 <td class="col-id"><a class="id-link impact-extreme" href="#item-M-05" data-jump="item-M-05">M-05</a></td>
 <td>高（核心主线）</td>
 <td><span class="badge status-open">未修复</span></td>
 <td><span class="badge impact-extreme">极高</span></td>
 <td>设计缺陷</td>
 <td>Host 内存</td>
-<td><code>guarded_execution_point.cc:152-168</code>、<code>model_builder.cc:818-901,1146-1148</code>、<code>model_converter.cc:237-305</code></td>
+<td><code>guarded_execution_point.cc:154-170</code>、<code>model_builder.cc:818-901,1146-1148</code>、<code>model_converter.cc:237-305</code></td>
 <td>冷编译副本并存时约 <span class="math">2W</span> 峰值估算；驻留约 <span class="math">W/<span class="m-rm">GEP</span></span></td>
 <td>大 <code>Const</code> 权重模型触发多次新 GEP 编译</td>
 <td><code>weights_buffer_</code> 为非 owning 零拷贝依赖；首载后清理须证明后续无使用</td>
@@ -2759,15 +2759,15 @@ thead th {
 <td>大 <span class="math">W</span>/<span class="math">R</span>/<span class="math">G</span> 首次冷编译、等价或必败输入重复 miss</td>
 <td>Codegen 已去重；SO 复用须含完整签名/选项/版本</td>
 </tr>
-<tr data-id="P-03" data-group="P" data-impact="medium" data-status="partial" data-text="p-03 高（核心主线） 局部改进 中 性能瓶颈 匹配与锁热路径 jit_executor.cc:480-605、guard_cache.cc:39-75,97-132、guarded_execution_point.cc:43-70、user_graph_ctrl.cc:297-299,376-378,512-514,532-535 稳态排他抢锁、线性遍历、rt_inputs/计时与 gelogi $n_{\text{exec}} \ge 2$ 并发、大 $g$ / 近满 $c_{\max}$、多输入与 info 日志 so 内零堆分配/短路与 priority_ 原子化已落地">
+<tr data-id="P-03" data-group="P" data-impact="medium" data-status="partial" data-text="p-03 高（核心主线） 局部改进 中 性能瓶颈 匹配与锁热路径 jit_executor.cc:480-605、guard_cache.cc:39-82,97-132、guarded_execution_point.cc:46-76、user_graph_ctrl.cc:297-299,376-378,512-514,532-535 稳态排他抢锁、线性遍历、rt_inputs/计时与 gelogi $n_{\text{exec}} \ge 2$ 并发、大 $g$ / 近满 $c_{\max}$、多输入与 info 日志 so 内零堆分配/短路与 priority_ 原子化已落地">
 <td class="col-id"><a class="id-link impact-medium" href="#item-P-03" data-jump="item-P-03">P-03</a></td>
 <td>高（核心主线）</td>
 <td><span class="badge status-partial">局部改进</span></td>
 <td><span class="badge impact-medium">中</span></td>
 <td>性能瓶颈</td>
 <td>匹配与锁热路径</td>
-<td><code>jit_executor.cc:480-605</code>、<code>guard_cache.cc:39-75,97-132</code>、<code>guarded_execution_point.cc:43-70</code>、<code>user_graph_ctrl.cc:297-299,376-378,512-514,532-535</code></td>
-<td>稳态排他抢锁、线性遍历、计时与部分 <code>GELOGI</code>（栈数组与输入格式化短路已落地）</td>
+<td><code>jit_executor.cc:480-605</code>、<code>guard_cache.cc:39-82,97-132</code>、<code>guarded_execution_point.cc:46-76</code>、<code>user_graph_ctrl.cc:297-299,376-378,512-514,532-535</code></td>
+<td>稳态排他抢锁、线性遍历、计时与部分 <code>GELOGI</code>（循环外复用指针数组与输入格式化短路已落地）</td>
 <td><span class="math">N<sub><span class="m-rm">exec</span></sub> ≥ 2</span> 并发、大 <span class="math">G</span> / 近满 <span class="math">C<sub>max</sub></span>、多输入与 INFO 日志</td>
 <td>SO 内零堆分配/短路与 <code>priority_</code> 原子化已落地</td>
 </tr>
@@ -3040,7 +3040,7 @@ thead th {
 </section>
 
     <footer class="footer">
-      基于 <code>upstream/develop</code>（<code>4a73a5f5a</code>）+ PR #7263（<code>a852fb18f</code>）刷新 · 100% 离线单文件 HTML
+      基于 <code>upstream/develop</code>（<code>4a73a5f5a</code>）+ PR #7263（<code>7404a88e0</code>）刷新 · 100% 离线单文件 HTML
     </footer>
   </main>
 </div>
