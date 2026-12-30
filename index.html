@@ -35,23 +35,35 @@
   </header>
   <div class="notice">公开审订版：已进行源码事实核验、内部信息脱敏和交互检查。历史实测与示例模型不代表当前环境实测结果，具体基线以各文档说明为准。</div>
   <section class="grid" aria-label="文档列表">
-    <a class="card" href="guard/GE符号化Mod剥离与Guard字节码精确求值实施计划.html">
+    <a class="card" href="html/GE符号化Mod剥离与Guard字节码精确求值实施计划.html">
       <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag">Guard 重构</span><span class="tag">三阶段方案</span></div>
       <h2>GE 符号化 Mod 剥离与 Guard 字节码精确求值实施计划</h2>
       <p>梳理 Mod 补丁剥离、Guard 精确求值和后续兼容治理，区分已实施内容与设计草案。</p>
       <p class="baseline">基线：PR #7274 / 9b3adb64c + 7137268ac</p>
     </a>
-    <a class="card" href="jit/GE_JIT执行器核心概念关系全景图.html">
+    <a class="card" href="html/GE_JIT执行器核心概念关系全景图.html">
       <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag">交互全景图</span><span class="tag">资源模型</span></div>
       <h2>GE JIT 执行器核心概念关系全景图</h2>
       <p>通过交互图、线程流程和数量模拟，解释 Process、Session、JitExecutor、GEP、Guard、Graph 与 Model 的关系。</p>
       <p class="baseline">源码基线：7137268ac</p>
     </a>
-    <a class="card" href="analysis/GE_AutoFuse_JIT代码缺陷与演进问题剖析.html">
-      <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag history">历史分支快照</span><span class="tag">25 项分析</span></div>
+    <a class="card" href="html/GE_AutoFuse_JIT代码缺陷与演进问题剖析.html">
+      <div class="meta"><span class="tag reviewed">公开审订版</span><span class="tag">25 项分析</span></div>
       <h2>GE AutoFuse / 符号化 JIT 代码缺陷、资源模型与性能问题剖析</h2>
-      <p>从历史分支视角分析 Guard、GEP 缓存、内存、并发与持久化问题，已统一状态口径并脱敏业务信息。</p>
-      <p class="baseline">历史基线：ec935d271（不代表当前 HEAD）</p>
+      <p>分析 Guard、GEP 缓存、内存、并发与持久化问题，已对齐 develop 与 PR #7263 最新状态。</p>
+      <p class="baseline">基线：upstream/develop (4a73a5f5a) + PR #7263 (7404a88e0)</p>
+    </a>
+    <a class="card" href="https://github.com/xbr-hw/design-notes/blob/main/md/GE_JIT_1A_冷热锁分离与先编译后发布开发指南.md">
+      <div class="meta"><span class="tag">Markdown</span><span class="tag">开发指南</span><span class="tag">L-01 / C-03</span></div>
+      <h2>GE JIT 1A：冷热锁分离与先编译后发布开发指南</h2>
+      <p>拆分 cache_mutex_ 与 compile_mutex_，先在缓存外构建编译再原子发布，并覆盖失败回滚与 CMC 恢复兼容。</p>
+      <p class="baseline">基线：upstream/develop (4a73a5f5a) + PR #7263 (7404a88e0)</p>
+    </a>
+    <a class="card" href="https://github.com/xbr-hw/design-notes/blob/main/md/GE_JIT_2A_同GEP多实例设备权重共享开发指南.md">
+      <div class="meta"><span class="tag">Markdown</span><span class="tag">开发指南</span><span class="tag">M-01 / M-02</span></div>
+      <h2>GE JIT 2A：同 GEP 多实例设备权重共享开发指南</h2>
+      <p>在 GeRootModel 引入 SharedDeviceWeight，结合零 ABI 破坏的 skip_weight_copy 与首次加载全流同步屏障，覆盖 RT2 与纯静态图。</p>
+      <p class="baseline">基线：upstream/develop (4a73a5f5a) + PR #7263 (7404a88e0)</p>
     </a>
   </section>
   <footer>最近审订：2026-12-30 · 后续资产按同一审订与发布流程维护</footer>
