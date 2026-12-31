@@ -15,14 +15,14 @@
 |---|---|---|
 | [GE 符号化 Mod 剥离与 Guard 字节码精确求值实施计划](html/GE符号化Mod剥离与Guard字节码精确求值实施计划.html) | PR #7274：`9b3adb64c` + `7137268ac`；阶段 2 为设计草案 | 已脱敏、已审订 |
 | [GE JIT 执行器核心概念关系全景图](html/GE_JIT执行器核心概念关系全景图.html) | 源码基线 `7137268ac`；模拟器仅作数量关系示意 | 已脱敏、已审订 |
-| [GE AutoFuse / 符号化 JIT 代码缺陷、资源模型与性能问题剖析](html/GE_AutoFuse_JIT代码缺陷与演进问题剖析.html) | `upstream/develop (4a73a5f5a) + PR #7263 (7404a88e0)` | 已脱敏、已刷新基线（含第 10 章跨 GEP 权重复用 TODO） |
+| [GE AutoFuse / 符号化 JIT 代码缺陷、资源模型与性能问题剖析](html/GE_AutoFuse_JIT代码缺陷与演进问题剖析.html) | `upstream/develop + PR #7263 + PR #7289` | 已脱敏、已刷新基线（含第 10 章跨 GEP 权重复用 TODO；M-01/M-02 按同 GEP 多实例共享路径标记已修复） |
 
 ### Markdown 文档（`md/`）
 
 | 文档 | 范围与基线 | 状态 |
 |---|---|---|
 | [GE JIT 1A：冷热锁分离与先编译后发布开发指南](md/GE_JIT_1A_冷热锁分离与先编译后发布开发指南.md) | `upstream/develop (4a73a5f5a) + PR #7263 (7404a88e0)` | 开发指南 |
-| [GE JIT 2A：同 GEP 多实例设备权重共享开发指南](md/GE_JIT_2A_同GEP多实例设备权重共享开发指南.md) | `upstream/develop (4a73a5f5a) + PR #7263 (7404a88e0)` | 开发指南 |
+| [GE JIT 2A：同 GEP 多实例设备权重共享开发指南](md/GE_JIT_2A_同GEP多实例设备权重共享开发指南.md) | `upstream/develop + PR #7263 + PR #7289` | 开发指南（同 GEP 多实例共享路径已完成） |
 
 ## 阅读方式
 
